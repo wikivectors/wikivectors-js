@@ -1,10 +1,14 @@
 {
   "name": "wikivectors",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Fresh English Wikipedia for AI apps: search, cited answers, pages, infobox facts, similar pages and a change feed. Zero dependencies.",
+  "mcpName": "com.wikivectors/search",
   "type": "module",
   "main": "./src/index.js",
   "types": "./src/index.d.ts",
+  "bin": {
+    "wikivectors": "bin/wikivectors.js"
+  },
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
@@ -21,6 +25,7 @@
   },
   "files": [
     "src",
+    "bin",
     "README.md",
     "LICENSE"
   ],
@@ -42,7 +47,9 @@
     "langchain",
     "vercel-ai-sdk",
     "ai-sdk",
-    "tools"
+    "tools",
+    "mcp-server",
+    "model-context-protocol"
   ],
   "homepage": "https://wikivectors.com/docs",
   "repository": {

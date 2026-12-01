@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.3.0";
+export const VERSION = "0.4.0";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 /** The API said no. status is the HTTP code; code, message and requestId come from the error body. */
@@ -45,10 +45,12 @@ export class WikiVectors {
   /**
    * Pages by title, one string or a list (POST /v1/pages). Returns the pages list.
    * { full: true } (1-5 titles) also gives sections and passages: every paragraph in order.
+   * { asOf: "2020-06-01" } (1-5 titles) gives each page as Wikipedia had it then.
    */
-  async pages(titles, { full } = {}) {
+  async pages(titles, { full, asOf } = {}) {
     const body = { titles: typeof titles === "string" ? [titles] : [...titles] };
     if (full) body.full = true;
+    if (asOf) body.as_of = asOf;
     return (await this._request("POST", "/v1/pages", body)).pages;
   }
 

@@ -1,0 +1,118 @@
+// Tests for the stdio MCP launcher (bin/wikivectors.js): it must pass each JSON-RPC
+// line to the hosted /mcp with the key, print only JSON answers on stdout, and turn
+// a missing key into a clear message instead of a crash.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const BIN = fileURLToPath(new URL("../bin/wikivectors.js", import.meta.url));
+let server, base, seen = [];
+
+before(async () => {
+  server = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const msg = JSON.parse(raw);
+      seen.push({ path: req.url, auth: req.headers.authorization, ua: req.headers["user-agent"], keyless: req.headers["x-wikivectors-keyless"], msg });
+      const reply = (s, b) => { res.writeHead(s, { "Content-Type": "application/json" }); res.end(JSON.stringify(b)); };
+      if (msg.id === undefined) { res.writeHead(202); return res.end(); }
+      if (msg.method === "tools/call" && !req.headers.authorization && req.headers["x-wikivectors-keyless"] === "1")
+        return reply(200, { jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: "Aurora (No key: free tries, 20 an hour. get_key)" }], isError: false } });
+      if (msg.method === "tools/call" && !req.headers.authorization)
+        return reply(401, { error: { code: "missing_api_key", message: "Send your key as: Authorization: Bearer wv_live_…" } });
+      if (req.headers.authorization === "Bearer wv_live_bad")
+        return reply(401, { error: { code: "invalid_api_key", message: "That API key is not valid." } });
+      if (msg.method === "tools/call" && msg.params.name === "boom") { res.writeHead(502); return res.end("bad gateway"); }
+      reply(200, { jsonrpc: "2.0", id: msg.id, result: { echo: msg.method } });
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+
+// Run the launcher, send lines, wait for `want` answers, then close stdin.
+function run(lines, want, env = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [BIN], { env: { PATH: process.env.PATH, WIKIVECTORS_BASE_URL: base, ...env } });
+    let out = "", err = "";
+    const done = () => { const got = out.split("\n").filter(Boolean).map((l) => JSON.parse(l)); if (got.length >= want) { child.stdin.end(); } };
+    child.stdout.on("data", (d) => { out += d; done(); });
+    child.stderr.on("data", (d) => (err += d));
+    child.on("close", (code) => resolve({ code, err, got: out.split("\n").filter(Boolean).map((l) => JSON.parse(l)) }));
+    child.on("error", reject);
+    for (const l of lines) child.stdin.write(l + "\n");
+    if (want === 0) child.stdin.end();
+  });
+}
+
+test("forwards requests with the key and prints only the answers", async () => {
+  seen = [];
+  const r = await run([
+    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }),
+    JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+    JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } }),
+  ], 2, { WIKIVECTORS_KEY: "wv_live_test" });
+  assert.equal(r.code, 0);
+  const byId = Object.fromEntries(r.got.map((m) => [m.id, m]));
+  assert.deepEqual(byId[1].result, { echo: "initialize" });
+  assert.deepEqual(byId[2].result, { echo: "tools/call" });
+  assert.equal(r.got.length, 2, "a notification gets no answer");
+  assert.equal(seen.length, 3);
+  for (const s of seen) {
+    assert.equal(s.path, "/mcp");
+    assert.equal(s.auth, "Bearer wv_live_test");
+    assert.match(s.ua, /^wikivectors-mcp\//);
+  }
+});
+
+test("no key: tools/call goes keyless (try box cap on the server) and sends no Authorization", async () => {
+  seen = [];
+  const r = await run([JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } })], 1);
+  assert.equal(r.got[0].id, 7);
+  assert.equal(r.got[0].result.isError, false);
+  assert.match(r.got[0].result.content[0].text, /Aurora/);
+  assert.equal(seen[0].auth, undefined);
+  assert.equal(seen[0].keyless, "1");
+});
+
+test("with a key, no keyless header is sent", async () => {
+  seen = [];
+  await run([JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } })], 1, { WIKIVECTORS_KEY: "wv_live_test" });
+  assert.equal(seen[0].keyless, undefined);
+});
+
+test("a 401 (bad key, or an older server) is still a readable tool error naming the fix", async () => {
+  const r = await run([JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } })], 1, { WIKIVECTORS_KEY: "wv_live_bad" });
+  assert.equal(r.got[0].id, 9);
+  assert.equal(r.got[0].result.isError, true);
+  assert.match(r.got[0].result.content[0].text, /WIKIVECTORS_KEY/);
+  assert.match(r.got[0].result.content[0].text, /get_key/);
+});
+
+test("server or network trouble becomes a JSON-RPC error with the same id", async () => {
+  const r = await run([JSON.stringify({ jsonrpc: "2.0", id: "a", method: "tools/call", params: { name: "boom" } })], 1, { WIKIVECTORS_KEY: "k" });
+  assert.equal(r.got[0].id, "a");
+  assert.equal(r.got[0].error.code, -32603);
+  assert.match(r.got[0].error.message, /502/);
+});
+
+test("a line that is not JSON gets a parse error", async () => {
+  const r = await run(["not json"], 1);
+  assert.equal(r.got[0].id, null);
+  assert.equal(r.got[0].error.code, -32700);
+});
+
+test("--help prints usage on stderr and exits", async () => {
+  const child = spawn(process.execPath, [BIN, "--help"]);
+  let err = "", out = "";
+  child.stderr.on("data", (d) => (err += d));
+  child.stdout.on("data", (d) => (out += d));
+  const code = await new Promise((r) => child.on("close", r));
+  assert.equal(code, 0);
+  assert.equal(out, "");
+  assert.match(err, /npx -y wikivectors/);
+});

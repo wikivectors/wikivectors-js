@@ -72,6 +72,26 @@ const { text } = await generateText({
 
 Three tools: `searchWikipedia` (paragraphs with link and revision), `getPages` (pages by title) and `answerQuestion` (a short cited answer). Keep only some with `wikipediaTools({ only: ["searchWikipedia"] })`. Works with `streamText` too. `ai` is only needed for this import.
 
+## MCP server (Claude Desktop, Cursor, Cline, Windsurf)
+
+The package also runs as an MCP server over stdio. It passes each call to the hosted server at `https://wikivectors.com/mcp` with your key, so you get the same 10 tools: `search_wikipedia`, `answer_question`, `get_pages`, `get_page_facts`, `identify`, `find_titles`, `find_similar`, `changes_since`, `watch_page` and `get_key`.
+
+```json
+{
+  "mcpServers": {
+    "wikivectors": {
+      "command": "npx",
+      "args": ["-y", "wikivectors"],
+      "env": { "WIKIVECTORS_KEY": "wv_live_..." }
+    }
+  }
+}
+```
+
+Claude Code: `claude mcp add wikivectors -e WIKIVECTORS_KEY=wv_live_... -- npx -y wikivectors`
+
+No key yet? Start it without one: `search_wikipedia` and `get_pages` work as free tries (20 an hour, 5 results, same as the try box on wikivectors.com). For the rest, ask your AI to call `get_key` with your email, or get a free key (1,000 searches a month) at https://wikivectors.com/account. Apps that take a URL can skip the command and use `https://wikivectors.com/mcp` directly. More: https://wikivectors.com/docs/mcp
+
 ## Let your app or AI get its own key
 
 No key yet? Ask for one by email. The person gets a code and an Approve button; the key comes back once they click it.

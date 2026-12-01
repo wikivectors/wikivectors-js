@@ -81,6 +81,8 @@ test("pages takes a string or a list", async () => {
   assert.deepEqual(last().body, { titles: ["A", "B"] });
   await wv().pages("A", { full: true });
   assert.deepEqual(last().body, { titles: ["A"], full: true });
+  await wv().pages("A", { asOf: "2020-06-01" });
+  assert.deepEqual(last().body, { titles: ["A"], as_of: "2020-06-01" });
 });
 
 test("facts escapes the title", async () => {
