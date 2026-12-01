@@ -1,0 +1,147 @@
+// Tests for the WikiVectors JS client, against a fake API on localhost.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { WikiVectors, WikiVectorsError, requestKey, VERSION } from "../src/index.js";
+
+const PASSAGE = { passage_id: 7, title: "2026 FIFA World Cup", text: "Spain won the final.", permalink: "https://en.wikipedia.org/w/index.php?oldid=1" };
+let calls = [];
+let polls = [];
+let server, base;
+
+before(async () => {
+  server = http.createServer((req, res) => {
+    let raw = "";
+    req.on("data", (c) => (raw += c));
+    req.on("end", () => {
+      const u = new URL(req.url, "http://x");
+      const body = raw ? JSON.parse(raw) : null;
+      calls.push({ method: req.method, path: u.pathname, query: Object.fromEntries(u.searchParams), auth: req.headers.authorization, ua: req.headers["user-agent"], body });
+      const reply = (s, b) => { res.writeHead(s, { "Content-Type": "application/json" }); res.end(JSON.stringify(b)); };
+      const p = u.pathname;
+      if (p === "/v1/search") {
+        if (body.query === "boom") return reply(429, { error: { code: "rate_limited", message: "Slow down.", request_id: "r1" } });
+        return reply(200, { results: [PASSAGE] });
+      }
+      if (p === "/v1/pages") return reply(200, { pages: body.titles.map((t) => ({ title: t })) });
+      if (p.endsWith("/facts")) return reply(200, { title: decodeURIComponent(p.split("/")[3]), infobox: { born: "1815" } });
+      if (p === "/v1/changes") return reply(200, { changes: [], next_after: 5 });
+      if (p === "/v1/titles") return reply(200, { titles: ["2025 in film"] });
+      if (p === "/v1/keys/agent" && req.method === "POST") {
+        if (body.email === "slow@example.com") return reply(429, { error: { code: "rate_limited", message: "Too many key requests." } });
+        return reply(200, { request: "abc123", code: "WXYZ-2345", interval: 1, message: "Approve code WXYZ-2345." });
+      }
+      if (p === "/v1/keys/agent/abc123") { const [s, b] = polls.shift(); return reply(s, b); }
+      if (p === "/oops") { res.writeHead(502); return res.end("bad gateway"); }
+      reply(200, { ok: true, path: p });
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+
+const wv = () => new WikiVectors({ apiKey: "wv_live_test", baseUrl: base + "/" });
+const last = () => calls[calls.length - 1];
+
+test("needs a key", () => {
+  const old = process.env.WIKIVECTORS_KEY;
+  delete process.env.WIKIVECTORS_KEY;
+  assert.throws(() => new WikiVectors(), /WIKIVECTORS_KEY/);
+  process.env.WIKIVECTORS_KEY = "wv_live_env";
+  assert.equal(new WikiVectors().apiKey, "wv_live_env");
+  if (old === undefined) delete process.env.WIKIVECTORS_KEY; else process.env.WIKIVECTORS_KEY = old;
+});
+
+test("search sends key, UA, body and returns results", async () => {
+  const r = await wv().search("who won", { limit: 3 });
+  assert.deepEqual(r, [PASSAGE]);
+  assert.deepEqual(last().body, { query: "who won", limit: 3 });
+  assert.equal(last().auth, "Bearer wv_live_test");
+  assert.equal(last().ua, `wikivectors-js/${VERSION}`);
+});
+
+test("search leaves out unset options", async () => {
+  await wv().search("x");
+  assert.deepEqual(last().body, { query: "x" });
+});
+
+test("errors carry status, code, message, request id", async () => {
+  await assert.rejects(wv().search("boom"), (e) => e instanceof WikiVectorsError && e.status === 429 && e.code === "rate_limited" && e.message.includes("Slow down.") && e.requestId === "r1");
+});
+
+test("non-JSON error still raises", async () => {
+  await assert.rejects(wv()._request("GET", "/oops"), (e) => e.status === 502 && e.code === "http_error" && e.message.includes("bad gateway"));
+});
+
+test("pages takes a string or a list", async () => {
+  assert.deepEqual(await wv().pages("Ada Lovelace"), [{ title: "Ada Lovelace" }]);
+  assert.deepEqual(last().body, { titles: ["Ada Lovelace"] });
+  await wv().pages(["A", "B"]);
+  assert.deepEqual(last().body, { titles: ["A", "B"] });
+  await wv().pages("A", { full: true });
+  assert.deepEqual(last().body, { titles: ["A"], full: true });
+});
+
+test("facts escapes the title", async () => {
+  const f = await wv().facts("AC/DC");
+  assert.equal(last().path, "/v1/pages/AC%2FDC/facts");
+  assert.equal(f.infobox.born, "1815");
+});
+
+test("answer, identify, similar post the right bodies", async () => {
+  const c = wv();
+  await c.answer("q", { options: { k: 1 } });
+  assert.deepEqual([last().path, last().body], ["/v1/answer", { query: "q", options: { k: 1 } }]);
+  await c.identify("Michael Jordan", { hint: "professor" });
+  assert.deepEqual([last().path, last().body], ["/v1/identify", { name: "Michael Jordan", hint: "professor" }]);
+  await c.similar({ title: "Ada Lovelace", limit: 5 });
+  assert.deepEqual([last().path, last().body], ["/v1/similar", { title: "Ada Lovelace", limit: 5 }]);
+  await c.similar("Alan Turing");
+  assert.deepEqual(last().body, { title: "Alan Turing" });
+  await c.similar({ passageId: 7 });
+  assert.deepEqual(last().body, { passage_id: 7 });
+  assert.throws(() => c.similar({}), /title or passageId/);
+  assert.throws(() => c.similar({ title: "a", passageId: 1 }), /title or passageId/);
+});
+
+test("titles and changes use query strings", async () => {
+  const c = wv();
+  await c.titles({ prefix: "2025 in ", limit: 2 });
+  assert.deepEqual([last().path, last().query], ["/v1/titles", { prefix: "2025 in ", limit: "2" }]);
+  const ch = await c.changes({ pages: ["Ada Lovelace", "Alan Turing"], after: 4 });
+  assert.deepEqual(last().query, { pages: "Ada Lovelace|Alan Turing", after: "4" });
+  assert.equal(ch.next_after, 5);
+});
+
+test("watch, watches, unwatch", async () => {
+  const c = wv();
+  await c.watch({ page: "Ada Lovelace", callbackUrl: "https://e.com/h" });
+  assert.deepEqual([last().method, last().path, last().body], ["POST", "/v1/watches", { page: "Ada Lovelace", callback_url: "https://e.com/h" }]);
+  await c.watches();
+  assert.deepEqual([last().method, last().path], ["GET", "/v1/watches"]);
+  await c.unwatch(12);
+  assert.deepEqual([last().method, last().path], ["DELETE", "/v1/watches/12"]);
+});
+
+test("requestKey waits for approval and returns the key, sending no key", async () => {
+  polls = [[200, { status: "pending" }], [200, { status: "approved", key: "wv_live_new" }]];
+  const seen = [];
+  const key = await requestKey("ada@example.com", "My App", { baseUrl: base, onCode: (code) => seen.push(code), sleep: async () => {} });
+  assert.equal(key, "wv_live_new");
+  assert.deepEqual(seen, ["WXYZ-2345"]);
+  const start = calls.find((c) => c.path === "/v1/keys/agent");
+  assert.deepEqual(start.body, { email: "ada@example.com", app: "My App" });
+  assert.equal(start.auth, undefined);
+});
+
+test("requestKey: denied, expired, timeout, rate limit", async () => {
+  const opts = { baseUrl: base, onCode: () => {}, sleep: async () => {} };
+  polls = [[200, { status: "denied", message: "They said no." }]];
+  await assert.rejects(requestKey("a@e.com", "x", opts), (e) => e.code === "denied" && e.message.includes("They said no."));
+  polls = [[410, { status: "expired", message: "Too late." }]];
+  await assert.rejects(requestKey("a@e.com", "x", opts), (e) => e.code === "expired" && e.status === 410);
+  polls = [[200, { status: "pending" }], [200, { status: "pending" }]];
+  await assert.rejects(requestKey("a@e.com", "x", { ...opts, wait: 2 }), (e) => e.code === "timeout");
+  await assert.rejects(requestKey("slow@example.com", "x", opts), (e) => e.code === "rate_limited" && e.status === 429);
+});

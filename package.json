@@ -1,0 +1,73 @@
+{
+  "name": "wikivectors",
+  "version": "0.3.0",
+  "description": "Fresh English Wikipedia for AI apps: search, cited answers, pages, infobox facts, similar pages and a change feed. Zero dependencies.",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./langchain": {
+      "types": "./src/langchain.d.ts",
+      "default": "./src/langchain.js"
+    },
+    "./ai": {
+      "types": "./src/ai.d.ts",
+      "default": "./src/ai.js"
+    }
+  },
+  "files": [
+    "src",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "wikipedia",
+    "rag",
+    "retrieval",
+    "search",
+    "llm",
+    "grounding",
+    "mcp",
+    "ai",
+    "langchain",
+    "vercel-ai-sdk",
+    "ai-sdk",
+    "tools"
+  ],
+  "homepage": "https://wikivectors.com/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wikivectors/wikivectors-js.git"
+  },
+  "bugs": {
+    "url": "https://github.com/wikivectors/wikivectors-js/issues"
+  },
+  "license": "MIT",
+  "author": "WikiVectors",
+  "peerDependencies": {
+    "@langchain/core": ">=0.3.0",
+    "ai": ">=5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@langchain/core": {
+      "optional": true
+    },
+    "ai": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@langchain/core": "^1.5.1",
+    "ai": "^7.0.186"
+  }
+}

@@ -1,0 +1,157 @@
+// WikiVectors: fresh English Wikipedia for AI apps. Zero dependencies; uses fetch (Node 18+, Deno, Bun, browsers, edge).
+//
+//   import { WikiVectors } from "wikivectors";
+//   const wv = new WikiVectors(); // reads WIKIVECTORS_KEY
+//   for (const p of await wv.search("who won the 2026 FIFA World Cup", { limit: 3 })) console.log(p.title, p.permalink);
+//
+// Docs: https://wikivectors.com/docs
+
+export const VERSION = "0.3.0";
+export const DEFAULT_BASE_URL = "https://wikivectors.com";
+
+/** The API said no. status is the HTTP code; code, message and requestId come from the error body. */
+export class WikiVectorsError extends Error {
+  constructor(status, code, message, requestId) {
+    super(`${status} ${code}: ${message}${requestId ? ` (request ${requestId})` : ""}`);
+    this.name = "WikiVectorsError";
+    this.status = status;
+    this.code = code;
+    this.detail = message;
+    this.requestId = requestId;
+  }
+}
+
+const envKey = () => (typeof process !== "undefined" && process.env ? process.env.WIKIVECTORS_KEY : undefined) || "";
+
+/** One client per key. Every method returns the API's JSON. */
+export class WikiVectors {
+  constructor({ apiKey, baseUrl = DEFAULT_BASE_URL, timeout = 30000 } = {}) {
+    this.apiKey = apiKey || envKey();
+    if (!this.apiKey) throw new Error("Pass apiKey or set WIKIVECTORS_KEY. Get a free key at https://wikivectors.com/account");
+    this.baseUrl = baseUrl.replace(/\/+$/, "");
+    this.timeout = timeout;
+  }
+
+  /** Best-matching paragraphs, best first (POST /v1/search). Returns the results list. */
+  async search(query, { limit } = {}) {
+    return (await this._request("POST", "/v1/search", clean({ query, limit }))).results;
+  }
+
+  /** A short answer that cites its paragraphs, or answered: false (POST /v1/answer). */
+  answer(query, { options } = {}) {
+    return this._request("POST", "/v1/answer", clean({ query, options }));
+  }
+
+  /**
+   * Pages by title, one string or a list (POST /v1/pages). Returns the pages list.
+   * { full: true } (1-5 titles) also gives sections and passages: every paragraph in order.
+   */
+  async pages(titles, { full } = {}) {
+    const body = { titles: typeof titles === "string" ? [titles] : [...titles] };
+    if (full) body.full = true;
+    return (await this._request("POST", "/v1/pages", body)).pages;
+  }
+
+  /** A page's infobox as structured facts (GET /v1/pages/{title}/facts). */
+  facts(title) {
+    return this._request("GET", `/v1/pages/${encodeURIComponent(title)}/facts`);
+  }
+
+  /** Which page a name means, e.g. identify("Michael Jordan", { hint: "professor" }) (POST /v1/identify). */
+  identify(name, { hint, kind } = {}) {
+    return this._request("POST", "/v1/identify", clean({ name, hint, kind }));
+  }
+
+  /**
+   * Pages most like a page or a paragraph, by meaning (POST /v1/similar).
+   * similar("Ada Lovelace") or similar({ title, limit }) or similar({ passageId, limit }) (passage_id from search).
+   */
+  similar(arg, opts = {}) {
+    const o = typeof arg === "string" ? { ...opts, title: arg } : { ...(arg || {}) };
+    if ((o.title == null) === (o.passageId == null)) throw new Error("Pass title or passageId (one of them).");
+    return this._request("POST", "/v1/similar", clean({ title: o.title, passage_id: o.passageId, limit: o.limit }));
+  }
+
+  /** Page titles by their start or a pattern (GET /v1/titles). */
+  titles({ prefix, pattern, sort, limit, offset } = {}) {
+    return this._request("GET", "/v1/titles", undefined, { prefix, pattern, sort, limit, offset });
+  }
+
+  /** Recent edits we have loaded (GET /v1/changes). Pass next_after back as after to page on. */
+  changes({ pages, prefix, pattern, since, after, limit } = {}) {
+    if (Array.isArray(pages)) pages = pages.join("|");
+    return this._request("GET", "/v1/changes", undefined, { pages, prefix, pattern, since, after, limit });
+  }
+
+  /** Get a POST to callbackUrl when a page (or a family of pages) changes (POST /v1/watches). */
+  watch({ callbackUrl, page, prefix, pattern }) {
+    return this._request("POST", "/v1/watches", clean({ page, prefix, pattern, callback_url: callbackUrl }));
+  }
+
+  /** Your watches (GET /v1/watches). */
+  watches() {
+    return this._request("GET", "/v1/watches");
+  }
+
+  /** Stop a watch (DELETE /v1/watches/{id}). */
+  unwatch(id) {
+    return this._request("DELETE", `/v1/watches/${Number.parseInt(id, 10)}`);
+  }
+
+  async _request(method, path, body, params) {
+    let url = this.baseUrl + path;
+    const q = new URLSearchParams(clean(params || {}));
+    if ([...q].length) url += "?" + q;
+    return (await call(method, url, body, this.timeout, this.apiKey)).json;
+  }
+}
+
+/**
+ * Get a key for a person without them copying one: we email them a code and an Approve button.
+ * Shows the code (onCode(code, message), default: console.log the message), waits until they
+ * approve, and resolves to the new key. Rejects with WikiVectorsError code "denied", "expired"
+ * or "timeout" if no key comes. No key is needed to ask.
+ */
+export async function requestKey(email, app, { onCode, baseUrl = DEFAULT_BASE_URL, wait = 900, timeout = 30000, sleep } = {}) {
+  baseUrl = baseUrl.replace(/\/+$/, "");
+  sleep = sleep || ((s) => new Promise((r) => setTimeout(r, s * 1000)));
+  const start = (await call("POST", baseUrl + "/v1/keys/agent", { email, app }, timeout)).json;
+  if (onCode) onCode(start.code, start.message || "");
+  else console.log(start.message || `Check your email and approve code ${start.code}.`);
+  const interval = start.interval || 5;
+  const poll = `${baseUrl}/v1/keys/agent/${encodeURIComponent(start.request)}`;
+  let waited = 0;
+  for (;;) {
+    await sleep(interval);
+    waited += interval;
+    const { status, json } = await call("GET", poll, undefined, timeout, undefined, true);
+    const state = json && json.status;
+    if (state === "approved" && json.key) return json.key;
+    if (state !== "pending") throw new WikiVectorsError(status, state || "http_error", (json && json.message) || "No key was made.");
+    if (waited >= wait) throw new WikiVectorsError(408, "timeout", `No approval after ${waited} seconds. Ask again with requestKey.`);
+  }
+}
+
+// One HTTP call. Resolves to { status, json }. Errors reject with WikiVectorsError, unless raw: then a JSON error body comes back.
+async function call(method, url, body, timeout, apiKey, raw = false) {
+  const headers = { Accept: "application/json", "User-Agent": `wikivectors-js/${VERSION}` };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(url, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeout),
+  });
+  const text = await res.text();
+  let parsed = null;
+  try { parsed = text ? JSON.parse(text) : null; } catch { parsed = undefined; }
+  if (res.ok) return { status: res.status, json: parsed };
+  if (raw && parsed && typeof parsed === "object") return { status: res.status, json: parsed };
+  const err = (parsed && typeof parsed === "object" && parsed.error) || {};
+  throw new WikiVectorsError(res.status, err.code || "http_error", err.message || text.slice(0, 200) || res.statusText, err.request_id);
+}
+
+function clean(o) {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
+}
