@@ -92,6 +92,12 @@ Claude Code: `claude mcp add wikivectors -e WIKIVECTORS_KEY=wv_live_... -- npx -
 
 No key yet? Start it without one: `search_wikipedia` and `get_pages` work as free tries (20 an hour, 5 results, same as the try box on wikivectors.com). For the rest, ask your AI to call `get_key` with your email, or get a free key (1,000 searches a month) at https://wikivectors.com/account. Apps that take a URL can skip the command and use `https://wikivectors.com/mcp` directly. More: https://wikivectors.com/docs/mcp
 
+### Try it on Glama
+
+[![wikivectors MCP server](https://glama.ai/mcp/servers/wikivectors/wikivectors-js/badges/card.svg)](https://glama.ai/mcp/servers/wikivectors/wikivectors-js)
+
+The [Glama listing](https://glama.ai/mcp/servers/wikivectors/wikivectors-js) lets you browse the tools, see the quality score and test the server online with the [MCP Inspector](https://glama.ai/mcp/inspector) before you install it.
+
 ## Let your app or AI get its own key
 
 No key yet? Ask for one by email. The person gets a code and an Approve button; the key comes back once they click it.
