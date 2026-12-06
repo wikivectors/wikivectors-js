@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.4.0";
+export const VERSION = "0.5.0";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 /** The API said no. status is the HTTP code; code, message and requestId come from the error body. */
@@ -54,9 +54,12 @@ export class WikiVectors {
     return (await this._request("POST", "/v1/pages", body)).pages;
   }
 
-  /** A page's infobox as structured facts (GET /v1/pages/{title}/facts). */
-  facts(title) {
-    return this._request("GET", `/v1/pages/${encodeURIComponent(title)}/facts`);
+  /**
+   * A page's infobox as structured facts (GET /v1/pages/{title}/facts).
+   * { asOf: "2020-06-01" } gives the infobox as Wikipedia had it then.
+   */
+  facts(title, { asOf } = {}) {
+    return this._request("GET", `/v1/pages/${encodeURIComponent(title)}/facts`, undefined, { as_of: asOf });
   }
 
   /** Which page a name means, e.g. identify("Michael Jordan", { hint: "professor" }) (POST /v1/identify). */

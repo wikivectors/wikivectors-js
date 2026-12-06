@@ -47,8 +47,8 @@ export declare class WikiVectors {
   /** Pages by title (POST /v1/pages). full: true (1-5 titles) adds sections and every paragraph. */
   /** asOf: "2020-06-01" or an ISO time (1-5 titles): each page as Wikipedia had it then. */
   pages(titles: string | string[], options?: { full?: boolean; asOf?: string }): Promise<Json[]>;
-  /** A page's infobox as structured facts (GET /v1/pages/{title}/facts). */
-  facts(title: string): Promise<Json>;
+  /** A page's infobox as structured facts (GET /v1/pages/{title}/facts). asOf: the infobox as Wikipedia had it then. */
+  facts(title: string, options?: { asOf?: string }): Promise<Json>;
   /** Which page a name means (POST /v1/identify). */
   identify(name: string, options?: { hint?: string; kind?: string }): Promise<Json>;
   /** Pages most like a page or a paragraph (POST /v1/similar). */

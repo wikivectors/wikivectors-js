@@ -89,6 +89,13 @@ test("facts escapes the title", async () => {
   const f = await wv().facts("AC/DC");
   assert.equal(last().path, "/v1/pages/AC%2FDC/facts");
   assert.equal(f.infobox.born, "1815");
+  assert.deepEqual(last().query, {});
+});
+
+test("facts asOf goes in the query", async () => {
+  await wv().facts("Ada Lovelace", { asOf: "2020-06-01" });
+  assert.equal(last().path, "/v1/pages/Ada%20Lovelace/facts");
+  assert.deepEqual(last().query, { as_of: "2020-06-01" });
 });
 
 test("answer, identify, similar post the right bodies", async () => {
