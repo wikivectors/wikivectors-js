@@ -25,6 +25,7 @@ before(async () => {
       }
       if (p === "/v1/pages") return reply(200, { pages: (body.titles || body.wikidata_ids).map((t) => ({ title: t })) });
       if (p.endsWith("/facts")) return reply(200, { title: decodeURIComponent(p.split("/")[3]), infobox: { born: "1815" } });
+      if (p.endsWith("/tables")) return reply(200, { title: "Tokyo", status: "ok", tables: [{ columns: ["Ward"], rows: [["Adachi"]] }] });
       if (p === "/v1/changes") return reply(200, { changes: [], next_after: 5 });
       if (p === "/v1/titles") return reply(200, { titles: ["2025 in film"] });
       if (p === "/v1/keys/agent" && req.method === "POST") {
@@ -113,6 +114,13 @@ test("facts asOf goes in the query", async () => {
   await wv().facts("Ada Lovelace", { asOf: "2020-06-01" });
   assert.equal(last().path, "/v1/pages/Ada%20Lovelace/facts");
   assert.deepEqual(last().query, { as_of: "2020-06-01" });
+});
+
+test("tables escapes the title", async () => {
+  const t = await wv().tables("AC/DC (band)");
+  assert.equal(last().path, "/v1/pages/AC%2FDC%20(band)/tables");
+  assert.deepEqual(t.tables[0].rows, [["Adachi"]]);
+  assert.deepEqual(last().query, {});
 });
 
 test("answer, identify, similar post the right bodies", async () => {
