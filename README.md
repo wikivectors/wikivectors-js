@@ -1,6 +1,6 @@
 # wikivectors
 
-Fresh English Wikipedia for AI apps. Ask in plain English and get the right paragraphs, each with its link and revision, updated within the hour. Also short cited answers, whole pages, infobox facts, similar pages and a change feed.
+Fresh English Wikipedia for AI apps. Ask in plain English and get the right paragraphs, each with its link and revision, updated within the hour. Also short cited answers, whole pages, infobox facts, tables, similar pages and a change feed.
 
 Zero dependencies. Works in Node 18+, Deno, Bun, edge runtimes and browsers (it uses `fetch`). Types included.
 
@@ -31,6 +31,7 @@ await wv.answer("who won the 2026 FIFA World Cup");        // short answer + sou
 await wv.pages(["Ada Lovelace", "Alan Turing"]);           // whole pages
 await wv.facts("Ada Lovelace");                            // infobox as JSON: born, died, known for...
 await wv.facts("Joe Biden", { asOf: "2020-06-01" });       // the infobox as Wikipedia had it on that day
+await wv.tables("List of tallest buildings");             // tables as columns + rows, with section and caption
 await wv.pages("Joe Biden", { asOf: "2020-06-01" });       // the page as it was then (1-5 titles)
 await wv.pages(null, { wikidataIds: ["Q42"] });            // by Wikidata id (Douglas Adams)
 await wv.identify("Michael Jordan", { hint: "professor, machine learning" });
