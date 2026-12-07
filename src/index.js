@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.5.0";
+export const VERSION = "0.6.0";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 /** The API said no. status is the HTTP code; code, message and requestId come from the error body. */
@@ -63,6 +63,16 @@ export class WikiVectors {
    */
   facts(title, { asOf } = {}) {
     return this._request("GET", `/v1/pages/${encodeURIComponent(title)}/facts`, undefined, { as_of: asOf });
+  }
+
+  /**
+   * A page's tables as columns and rows (GET /v1/pages/{title}/tables).
+   * Each table has section, caption, columns and rows (merged cells filled in);
+   * rows_total shows when a table was cut at 1,000 rows. A page read for the
+   * first time can come back with status "pending": retry shortly.
+   */
+  tables(title) {
+    return this._request("GET", `/v1/pages/${encodeURIComponent(title)}/tables`);
   }
 
   /** Which page a name means, e.g. identify("Michael Jordan", { hint: "professor" }) (POST /v1/identify). */
