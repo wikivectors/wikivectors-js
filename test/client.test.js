@@ -23,7 +23,7 @@ before(async () => {
         if (body.query === "boom") return reply(429, { error: { code: "rate_limited", message: "Slow down.", request_id: "r1" } });
         return reply(200, { results: [PASSAGE] });
       }
-      if (p === "/v1/pages") return reply(200, { pages: body.titles.map((t) => ({ title: t })) });
+      if (p === "/v1/pages") return reply(200, { pages: (body.titles || body.wikidata_ids).map((t) => ({ title: t })) });
       if (p.endsWith("/facts")) return reply(200, { title: decodeURIComponent(p.split("/")[3]), infobox: { born: "1815" } });
       if (p === "/v1/changes") return reply(200, { changes: [], next_after: 5 });
       if (p === "/v1/titles") return reply(200, { titles: ["2025 in film"] });
@@ -83,6 +83,18 @@ test("pages takes a string or a list", async () => {
   assert.deepEqual(last().body, { titles: ["A"], full: true });
   await wv().pages("A", { asOf: "2020-06-01" });
   assert.deepEqual(last().body, { titles: ["A"], as_of: "2020-06-01" });
+});
+
+test("pages by Wikidata id", async () => {
+  await wv().pages(null, { wikidataIds: "Q42" });
+  assert.deepEqual(last().body, { wikidata_ids: ["Q42"] });
+  await wv().pages(undefined, { wikidataIds: ["Q42", "Q7259"], full: true });
+  assert.deepEqual(last().body, { wikidata_ids: ["Q42", "Q7259"], full: true });
+});
+
+test("pages needs titles or Wikidata ids, not both", async () => {
+  await assert.rejects(() => wv().pages(), TypeError);
+  await assert.rejects(() => wv().pages("A", { wikidataIds: ["Q42"] }), TypeError);
 });
 
 test("facts escapes the title", async () => {

@@ -31,6 +31,7 @@ await wv.pages(["Ada Lovelace", "Alan Turing"]);           // whole pages
 await wv.facts("Ada Lovelace");                            // infobox as JSON: born, died, known for...
 await wv.facts("Joe Biden", { asOf: "2020-06-01" });       // the infobox as Wikipedia had it on that day
 await wv.pages("Joe Biden", { asOf: "2020-06-01" });       // the page as it was then (1-5 titles)
+await wv.pages(null, { wikidataIds: ["Q42"] });            // by Wikidata id (Douglas Adams)
 await wv.identify("Michael Jordan", { hint: "professor, machine learning" });
 await wv.similar("Ada Lovelace", { limit: 5 });            // pages most like this one
 await wv.titles({ prefix: "2025 in " });

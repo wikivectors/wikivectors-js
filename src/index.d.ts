@@ -44,9 +44,10 @@ export declare class WikiVectors {
   search(query: string, options?: { limit?: number }): Promise<Passage[]>;
   /** A short answer that cites its paragraphs, or answered: false (POST /v1/answer). */
   answer(query: string, options?: { options?: Json }): Promise<Json>;
-  /** Pages by title (POST /v1/pages). full: true (1-5 titles) adds sections and every paragraph. */
-  /** asOf: "2020-06-01" or an ISO time (1-5 titles): each page as Wikipedia had it then. */
-  pages(titles: string | string[], options?: { full?: boolean; asOf?: string }): Promise<Json[]>;
+  /** Pages by title (POST /v1/pages). full: true (1-5 titles) adds sections and every paragraph.
+   * asOf: "2020-06-01" or an ISO time (1-5 titles): each page as Wikipedia had it then.
+   * pages(null, { wikidataIds: ["Q42"] }) looks pages up by Wikidata item id instead. */
+  pages(titles: string | string[] | null | undefined, options?: { full?: boolean; asOf?: string; wikidataIds?: string | string[] }): Promise<Json[]>;
   /** A page's infobox as structured facts (GET /v1/pages/{title}/facts). asOf: the infobox as Wikipedia had it then. */
   facts(title: string, options?: { asOf?: string }): Promise<Json>;
   /** Which page a name means (POST /v1/identify). */

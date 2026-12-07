@@ -46,9 +46,12 @@ export class WikiVectors {
    * Pages by title, one string or a list (POST /v1/pages). Returns the pages list.
    * { full: true } (1-5 titles) also gives sections and passages: every paragraph in order.
    * { asOf: "2020-06-01" } (1-5 titles) gives each page as Wikipedia had it then.
+   * pages(null, { wikidataIds: ["Q42"] }) looks pages up by Wikidata item id instead.
    */
-  async pages(titles, { full, asOf } = {}) {
-    const body = { titles: typeof titles === "string" ? [titles] : [...titles] };
+  async pages(titles, { full, asOf, wikidataIds } = {}) {
+    const list = (x) => (typeof x === "string" ? [x] : [...x]);
+    if ((titles == null) === (wikidataIds == null)) throw new TypeError("pages() needs titles or wikidataIds, not both");
+    const body = titles != null ? { titles: list(titles) } : { wikidata_ids: list(wikidataIds) };
     if (full) body.full = true;
     if (asOf) body.as_of = asOf;
     return (await this._request("POST", "/v1/pages", body)).pages;
