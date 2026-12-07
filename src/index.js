@@ -33,8 +33,8 @@ export class WikiVectors {
   }
 
   /** Best-matching paragraphs, best first (POST /v1/search). Returns the results list. */
-  async search(query, { limit } = {}) {
-    return (await this._request("POST", "/v1/search", clean({ query, limit }))).results;
+  async search(query, { limit, maxAgeDays, minMatch } = {}) {
+    return (await this._request("POST", "/v1/search", clean({ query, limit, max_age_days: maxAgeDays, min_match: minMatch }))).results;
   }
 
   /** A short answer that cites its paragraphs, or answered: false (POST /v1/answer). */

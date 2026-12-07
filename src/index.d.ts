@@ -41,7 +41,13 @@ export declare class WikiVectors {
   baseUrl: string;
   timeout: number;
   /** Best-matching paragraphs, best first (POST /v1/search). */
-  search(query: string, options?: { limit?: number }): Promise<Passage[]>;
+  search(query: string, options?: {
+    limit?: number;
+    /** Only pages Wikipedia edited in the last N days (1 to 36500). */
+    maxAgeDays?: number;
+    /** Drop matches under this score (0 to 1). */
+    minMatch?: number;
+  }): Promise<Passage[]>;
   /** A short answer that cites its paragraphs, or answered: false (POST /v1/answer). */
   answer(query: string, options?: { options?: Json }): Promise<Json>;
   /** Pages by title (POST /v1/pages). full: true (1-5 titles) adds sections and every paragraph.

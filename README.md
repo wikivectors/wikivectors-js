@@ -26,6 +26,7 @@ for (const p of await wv.search("who won the 2026 FIFA World Cup", { limit: 3 })
 ## Everything else
 
 ```js
+await wv.search("who coaches Arsenal", { maxAgeDays: 30 }); // only pages edited in the last 30 days
 await wv.answer("who won the 2026 FIFA World Cup");        // short answer + sources, or answered: false
 await wv.pages(["Ada Lovelace", "Alan Turing"]);           // whole pages
 await wv.facts("Ada Lovelace");                            // infobox as JSON: born, died, known for...

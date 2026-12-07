@@ -85,6 +85,11 @@ test("pages takes a string or a list", async () => {
   assert.deepEqual(last().body, { titles: ["A"], as_of: "2020-06-01" });
 });
 
+test("search sends maxAgeDays and minMatch", async () => {
+  await wv().search("who coaches Arsenal", { maxAgeDays: 30, minMatch: 0.5 });
+  assert.deepEqual(last().body, { query: "who coaches Arsenal", max_age_days: 30, min_match: 0.5 });
+});
+
 test("pages by Wikidata id", async () => {
   await wv().pages(null, { wikidataIds: "Q42" });
   assert.deepEqual(last().body, { wikidata_ids: ["Q42"] });
