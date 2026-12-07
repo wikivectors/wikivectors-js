@@ -56,6 +56,8 @@ export declare class WikiVectors {
   pages(titles: string | string[] | null | undefined, options?: { full?: boolean; asOf?: string; wikidataIds?: string | string[] }): Promise<Json[]>;
   /** A page's infobox as structured facts (GET /v1/pages/{title}/facts). asOf: the infobox as Wikipedia had it then. */
   facts(title: string, options?: { asOf?: string }): Promise<Json>;
+  /** A page's tables as columns and rows (GET /v1/pages/{title}/tables). rows_total shows when a table was cut at 1,000 rows. */
+  tables(title: string): Promise<Json>;
   /** Which page a name means (POST /v1/identify). */
   identify(name: string, options?: { hint?: string; kind?: string }): Promise<Json>;
   /** Pages most like a page or a paragraph (POST /v1/similar). */
