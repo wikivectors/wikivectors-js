@@ -1,0 +1,35 @@
+# Publishes this package to npm with npm Trusted Publishing (OIDC): no token
+# and no 2FA tap. npm trusts this repo + this file name (set on npmjs.com,
+# package settings > Trusted Publisher). Run it from the Actions tab or with
+#   gh workflow run publish.yml -R wikivectors/wikivectors-js
+# after package.json and src/index.js VERSION are bumped.
+name: Publish to npm
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - run: npm install -g npm@latest
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - name: Skip if this version is already on npm
+        id: check
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if npm view "wikivectors@$v" version >/dev/null 2>&1; then
+            echo "wikivectors@$v is already published"; echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.skip != '1'
+        run: npm publish --access public
