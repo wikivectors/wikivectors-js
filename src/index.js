@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.6.0";
+export const VERSION = "0.7.0";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 /** The API said no. status is the HTTP code; code, message and requestId come from the error body. */
@@ -70,9 +70,31 @@ export class WikiVectors {
    * Each table has section, caption, columns and rows (merged cells filled in);
    * rows_total shows when a table was cut at 1,000 rows. A page read for the
    * first time can come back with status "pending": retry shortly.
+   * { table: 2 } gives only the second table (tables count from 1); tables_total says how many.
    */
-  tables(title) {
-    return this._request("GET", `/v1/pages/${encodeURIComponent(title)}/tables`);
+  tables(title, { table } = {}) {
+    return this._request("GET", `/v1/pages/${encodeURIComponent(title)}/tables`, undefined, { table });
+  }
+
+  /**
+   * One table as CSV text: the column names, then the rows (format=csv).
+   * Resolves to { csv, revision_id, permalink, attribution, rows_total, tables_total };
+   * keep the attribution with the data (CC BY-SA). A page we are still reading rejects
+   * with WikiVectorsError code "pending" (not counted): retry in a minute.
+   */
+  async tableCsv(title, { table = 1 } = {}) {
+    const q = new URLSearchParams({ table: String(table), format: "csv" });
+    const url = `${this.baseUrl}/v1/pages/${encodeURIComponent(title)}/tables?${q}`;
+    const { text, headers } = await call("GET", url, undefined, this.timeout, this.apiKey, false, true);
+    const num = (name) => (/^\d+$/.test(headers.get(name) || "") ? Number(headers.get(name)) : null);
+    return {
+      csv: text,
+      revision_id: num("x-wikipedia-revision"),
+      permalink: headers.get("x-wikipedia-permalink"),
+      attribution: headers.get("x-attribution"),
+      rows_total: num("x-rows-total"),
+      tables_total: num("x-tables-total"),
+    };
   }
 
   /** Which page a name means, e.g. identify("Michael Jordan", { hint: "professor" }) (POST /v1/identify). */
@@ -151,8 +173,9 @@ export async function requestKey(email, app, { onCode, baseUrl = DEFAULT_BASE_UR
 }
 
 // One HTTP call. Resolves to { status, json }. Errors reject with WikiVectorsError, unless raw: then a JSON error body comes back.
-async function call(method, url, body, timeout, apiKey, raw = false) {
-  const headers = { Accept: "application/json", "User-Agent": `wikivectors-js/${VERSION}` };
+// asText: resolves to { status, text, headers } instead (CSV).
+async function call(method, url, body, timeout, apiKey, raw = false, asText = false) {
+  const headers = { Accept: asText ? "text/csv, application/json" : "application/json", "User-Agent": `wikivectors-js/${VERSION}` };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const res = await fetch(url, {
@@ -162,6 +185,7 @@ async function call(method, url, body, timeout, apiKey, raw = false) {
     signal: AbortSignal.timeout(timeout),
   });
   const text = await res.text();
+  if (asText && res.ok) return { status: res.status, text, headers: res.headers };
   let parsed = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { parsed = undefined; }
   if (res.ok) return { status: res.status, json: parsed };
