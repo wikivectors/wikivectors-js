@@ -37,6 +37,48 @@ export interface TableCsv {
   tables_total: number | null;
 }
 
+/** One typed question for checks(). */
+export interface Check {
+  /** Your label, echoed back (letters, digits, _ or -; up to 40). Default check_1, check_2, ... */
+  name?: string;
+  question: string;
+  /** yes_no -> true/false, choice -> one of options, number -> a number, text -> the short answer. */
+  type?: "yes_no" | "choice" | "number" | "text";
+  /** Only for type choice: 2 to 10 choices. */
+  options?: string[];
+}
+
+/** One check's result, in the order sent. */
+export interface CheckResult {
+  name: string;
+  question: string;
+  type: "yes_no" | "choice" | "number" | "text";
+  /** false when the passages don't answer it, the answer doesn't fit the type, or the check failed (not charged). */
+  answered: boolean;
+  /** true/false, the option (or "None of these"), a number, or the short answer. null when not answered. */
+  value: boolean | number | string | null;
+  /** The short answer as written, e.g. "8,849 m". */
+  answer: string | null;
+  /** 1 to 3 sentences with [n] citations. */
+  detail: string | null;
+  no_answer_reason: string | null;
+  /** The passages detail cites; ref is the n in [n]. */
+  sources: Array<Passage & { ref: number }>;
+}
+
+/** checks()'s result. */
+export interface ChecksResponse {
+  checks: CheckResult[];
+  /** How many checks were answered. */
+  answered: number;
+  model?: string;
+  /** 5 per check that ran. */
+  searches_charged: number;
+  mode: "hybrid" | "keyword";
+  index_synced_at: string | null;
+  request_id: string;
+}
+
 export interface ClientOptions {
   /** Defaults to the WIKIVECTORS_KEY environment variable. */
   apiKey?: string;
@@ -60,6 +102,8 @@ export declare class WikiVectors {
   }): Promise<Passage[]>;
   /** A short answer that cites its paragraphs, or answered: false (POST /v1/answer). */
   answer(query: string, options?: { options?: Json }): Promise<Json>;
+  /** Several typed questions in one call, each a cited answer (POST /v1/answer with checks). Up to 10, 5 searches each. */
+  checks(checks: Array<Check | string> | Record<string, string>, options?: { type?: Check["type"] }): Promise<ChecksResponse>;
   /** Pages by title (POST /v1/pages). full: true (1-5 titles) adds sections and every paragraph.
    * asOf: "2020-06-01" or an ISO time (1-5 titles): each page as Wikipedia had it then.
    * pages(null, { wikidataIds: ["Q42"] }) looks pages up by Wikidata item id instead. */
