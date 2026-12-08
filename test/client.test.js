@@ -5,6 +5,7 @@ import http from "node:http";
 import { WikiVectors, WikiVectorsError, requestKey, VERSION } from "../src/index.js";
 
 const PASSAGE = { passage_id: 7, title: "2026 FIFA World Cup", text: "Spain won the final.", permalink: "https://en.wikipedia.org/w/index.php?oldid=1" };
+const CSV_BODY = 'Ward,Note\r\nAdachi,"big, north"\r\n';
 let calls = [];
 let polls = [];
 let server, base;
@@ -25,6 +26,18 @@ before(async () => {
       }
       if (p === "/v1/pages") return reply(200, { pages: (body.titles || body.wikidata_ids).map((t) => ({ title: t })) });
       if (p.endsWith("/facts")) return reply(200, { title: decodeURIComponent(p.split("/")[3]), infobox: { born: "1815" } });
+      if (p.endsWith("/tables") && u.searchParams.get("format") === "csv") {
+        if (p.includes("Pending")) return reply(503, { error: { code: "pending", message: "We are still reading this page's tables.", request_id: "r9" } });
+        res.writeHead(200, {
+          "Content-Type": "text/csv; charset=utf-8",
+          "X-Wikipedia-Revision": "123",
+          "X-Wikipedia-Permalink": "https://en.wikipedia.org/w/index.php?oldid=123",
+          "X-Attribution": "Wikipedia contributors, CC BY-SA 4.0, https://en.wikipedia.org/w/index.php?oldid=123",
+          "X-Rows-Total": "1",
+          "X-Tables-Total": "4",
+        });
+        return res.end(CSV_BODY);
+      }
       if (p.endsWith("/tables")) return reply(200, { title: "Tokyo", status: "ok", tables: [{ columns: ["Ward"], rows: [["Adachi"]] }] });
       if (p === "/v1/changes") return reply(200, { changes: [], next_after: 5 });
       if (p === "/v1/titles") return reply(200, { titles: ["2025 in film"] });
@@ -114,6 +127,30 @@ test("facts asOf goes in the query", async () => {
   await wv().facts("Ada Lovelace", { asOf: "2020-06-01" });
   assert.equal(last().path, "/v1/pages/Ada%20Lovelace/facts");
   assert.deepEqual(last().query, { as_of: "2020-06-01" });
+});
+
+test("tables { table } asks for one table", async () => {
+  await wv().tables("Tokyo", { table: 2 });
+  assert.deepEqual(last().query, { table: "2" });
+});
+
+test("tableCsv returns the CSV text and its citation", async () => {
+  const out = await wv().tableCsv("Tokyo", { table: 3 });
+  assert.equal(last().path, "/v1/pages/Tokyo/tables");
+  assert.deepEqual(last().query, { table: "3", format: "csv" });
+  assert.deepEqual(out, {
+    csv: CSV_BODY,
+    revision_id: 123,
+    permalink: "https://en.wikipedia.org/w/index.php?oldid=123",
+    attribution: "Wikipedia contributors, CC BY-SA 4.0, https://en.wikipedia.org/w/index.php?oldid=123",
+    rows_total: 1,
+    tables_total: 4,
+  });
+});
+
+test("tableCsv on a page still being read rejects with pending", async () => {
+  await assert.rejects(wv().tableCsv("Pending page"), (e) => e instanceof WikiVectorsError && e.status === 503 && e.code === "pending");
+  assert.deepEqual(last().query, { table: "1", format: "csv" });
 });
 
 test("tables escapes the title", async () => {
