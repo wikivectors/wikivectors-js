@@ -27,6 +27,16 @@ export interface Passage {
 
 export type Json = Record<string, any>;
 
+/** tableCsv's result: the CSV text plus the citation the API sends in headers. */
+export interface TableCsv {
+  csv: string;
+  revision_id: number | null;
+  permalink: string | null;
+  attribution: string | null;
+  rows_total: number | null;
+  tables_total: number | null;
+}
+
 export interface ClientOptions {
   /** Defaults to the WIKIVECTORS_KEY environment variable. */
   apiKey?: string;
@@ -57,7 +67,9 @@ export declare class WikiVectors {
   /** A page's infobox as structured facts (GET /v1/pages/{title}/facts). asOf: the infobox as Wikipedia had it then. */
   facts(title: string, options?: { asOf?: string }): Promise<Json>;
   /** A page's tables as columns and rows (GET /v1/pages/{title}/tables). rows_total shows when a table was cut at 1,000 rows. */
-  tables(title: string): Promise<Json>;
+  tables(title: string, options?: { table?: number }): Promise<Json>;
+  /** One table as CSV text (format=csv; table 1 unless given), with its citation. Rejects with code "pending" while the page is being read. */
+  tableCsv(title: string, options?: { table?: number }): Promise<TableCsv>;
   /** Which page a name means (POST /v1/identify). */
   identify(name: string, options?: { hint?: string; kind?: string }): Promise<Json>;
   /** Pages most like a page or a paragraph (POST /v1/similar). */
