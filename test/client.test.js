@@ -24,6 +24,9 @@ before(async () => {
         if (body.query === "boom") return reply(429, { error: { code: "rate_limited", message: "Slow down.", request_id: "r1" } });
         return reply(200, { results: [PASSAGE] });
       }
+      if (p === "/v1/answer" && body.checks) {
+        return reply(200, { checks: body.checks.map((c, i) => ({ name: c.name || `check_${i + 1}`, question: c.question, type: c.type || "text", answered: true, value: true, answer: "Yes", detail: "Yes [1].", no_answer_reason: null, sources: [{ ...PASSAGE, ref: 1 }] })), answered: body.checks.length, searches_charged: 5 * body.checks.length, mode: "hybrid", index_synced_at: null, request_id: "r3" });
+      }
       if (p === "/v1/pages") return reply(200, { pages: (body.titles || body.wikidata_ids).map((t) => ({ title: t })) });
       if (p.endsWith("/facts")) return reply(200, { title: decodeURIComponent(p.split("/")[3]), infobox: { born: "1815" } });
       if (p.endsWith("/tables") && u.searchParams.get("format") === "csv") {
@@ -151,6 +154,24 @@ test("tableCsv returns the CSV text and its citation", async () => {
 test("tableCsv on a page still being read rejects with pending", async () => {
   await assert.rejects(wv().tableCsv("Pending page"), (e) => e instanceof WikiVectorsError && e.status === 503 && e.code === "pending");
   assert.deepEqual(last().query, { table: "1", format: "csv" });
+});
+
+test("checks sends typed questions and returns the checks reply", async () => {
+  const c = wv();
+  const r = await c.checks([
+    { name: "alive", question: "Is Ada Lovelace alive?", type: "yes_no" },
+    { name: "field", question: "Her field?", type: "choice", options: ["math", "law"] },
+  ]);
+  assert.deepEqual([last().path, last().body], ["/v1/answer", { checks: [
+    { name: "alive", question: "Is Ada Lovelace alive?", type: "yes_no" },
+    { name: "field", question: "Her field?", type: "choice", options: ["math", "law"] },
+  ] }]);
+  assert.deepEqual(r.checks.map((x) => x.name), ["alive", "field"]);
+  assert.equal(r.searches_charged, 10);
+  await c.checks(["Who won?"]);
+  assert.deepEqual(last().body, { checks: [{ question: "Who won?" }] });
+  await c.checks({ alive: "Is Ada Lovelace alive?" }, { type: "yes_no" });
+  assert.deepEqual(last().body, { checks: [{ name: "alive", question: "Is Ada Lovelace alive?", type: "yes_no" }] });
 });
 
 test("tables escapes the title", async () => {
