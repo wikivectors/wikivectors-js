@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.7.0";
+export const VERSION = "0.8.0";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 /** The API said no. status is the HTTP code; code, message and requestId come from the error body. */
@@ -40,6 +40,27 @@ export class WikiVectors {
   /** A short answer that cites its paragraphs, or answered: false (POST /v1/answer). */
   answer(query, { options } = {}) {
     return this._request("POST", "/v1/answer", clean({ query, options }));
+  }
+
+  /**
+   * Several typed questions in one call, each a cited answer (POST /v1/answer with checks).
+   * checks: a list of { name, question, type, options } or plain question strings, or an
+   * object of name -> question. type ("yes_no", "choice", "number", "text") is the default
+   * for checks without one. Up to 10; 5 searches each; a check that fails is not charged.
+   *
+   *   const r = await wv.checks({ alive: "Is Ada Lovelace alive?" }, { type: "yes_no" });
+   *   r.checks[0].value; // false
+   */
+  async checks(checks, { type } = {}) {
+    const list = Array.isArray(checks) ? checks : Object.entries(checks).map(([name, question]) => ({ name, question }));
+    const body = list.map((c) => {
+      const o = typeof c === "string" ? { question: c } : { ...c };
+      if (type && o.type == null) o.type = type;
+      return clean(o);
+    });
+    // 10 checks can take ~20-30 s on the server; wait longer than for one answer.
+    const timeout = Math.max(this.timeout, 60000 + 6000 * body.length);
+    return (await call("POST", this.baseUrl + "/v1/answer", { checks: body }, timeout, this.apiKey)).json;
   }
 
   /**
