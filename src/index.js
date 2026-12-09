@@ -6,30 +6,46 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.8.0";
+export const VERSION = "0.9.0";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
-/** The API said no. status is the HTTP code; code, message and requestId come from the error body. */
+// Errors where the API did not run the call, so trying again is safe and free.
+const RETRY_CODES = ["rate_limited", "search_unavailable"];
+// Longest wait (seconds) a retry may take inside one call.
+const MAX_RETRY_WAIT = 10;
+
+/**
+ * The API said no. status is the HTTP code; code, message and requestId come from the error body.
+ * retryable is true when the same call can work later, after retryAfter seconds.
+ */
 export class WikiVectorsError extends Error {
-  constructor(status, code, message, requestId) {
+  constructor(status, code, message, requestId, retryable = false, retryAfter = null) {
     super(`${status} ${code}: ${message}${requestId ? ` (request ${requestId})` : ""}`);
     this.name = "WikiVectorsError";
     this.status = status;
     this.code = code;
     this.detail = message;
     this.requestId = requestId;
+    this.retryable = retryable;
+    this.retryAfter = retryAfter;
   }
 }
 
 const envKey = () => (typeof process !== "undefined" && process.env ? process.env.WIKIVECTORS_KEY : undefined) || "";
 
-/** One client per key. Every method returns the API's JSON. */
+/**
+ * One client per key. Every method returns the API's JSON. When we are busy (rate_limited,
+ * search_unavailable) a call waits the few seconds the API asks and tries again, up to
+ * maxRetries times (0 turns it off). Those calls never ran, so a retry is never charged twice.
+ */
 export class WikiVectors {
-  constructor({ apiKey, baseUrl = DEFAULT_BASE_URL, timeout = 30000 } = {}) {
+  constructor({ apiKey, baseUrl = DEFAULT_BASE_URL, timeout = 30000, maxRetries = 2, sleep } = {}) {
     this.apiKey = apiKey || envKey();
     if (!this.apiKey) throw new Error("Pass apiKey or set WIKIVECTORS_KEY. Get a free key at https://wikivectors.com/account");
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.timeout = timeout;
+    this.maxRetries = maxRetries;
+    this._sleep = sleep || ((s) => new Promise((r) => setTimeout(r, s * 1000)));
   }
 
   /** Best-matching paragraphs, best first (POST /v1/search). Returns the results list. */
@@ -60,7 +76,7 @@ export class WikiVectors {
     });
     // 10 checks can take ~20-30 s on the server; wait longer than for one answer.
     const timeout = Math.max(this.timeout, 60000 + 6000 * body.length);
-    return (await call("POST", this.baseUrl + "/v1/answer", { checks: body }, timeout, this.apiKey)).json;
+    return (await this._send("POST", this.baseUrl + "/v1/answer", { checks: body }, timeout)).json;
   }
 
   /**
@@ -106,7 +122,7 @@ export class WikiVectors {
   async tableCsv(title, { table = 1 } = {}) {
     const q = new URLSearchParams({ table: String(table), format: "csv" });
     const url = `${this.baseUrl}/v1/pages/${encodeURIComponent(title)}/tables?${q}`;
-    const { text, headers } = await call("GET", url, undefined, this.timeout, this.apiKey, false, true);
+    const { text, headers } = await this._send("GET", url, undefined, this.timeout, true);
     const num = (name) => (/^\d+$/.test(headers.get(name) || "") ? Number(headers.get(name)) : null);
     return {
       csv: text,
@@ -163,7 +179,20 @@ export class WikiVectors {
     let url = this.baseUrl + path;
     const q = new URLSearchParams(clean(params || {}));
     if ([...q].length) url += "?" + q;
-    return (await call(method, url, body, this.timeout, this.apiKey)).json;
+    return (await this._send(method, url, body, this.timeout)).json;
+  }
+
+  // call() with this key, retrying busy moments (RETRY_CODES) up to maxRetries times.
+  async _send(method, url, body, timeout, asText = false) {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await call(method, url, body, timeout, this.apiKey, false, asText);
+      } catch (e) {
+        const wait = (e instanceof WikiVectorsError && e.retryAfter) || 1;
+        if (!(e instanceof WikiVectorsError) || attempt >= this.maxRetries || !RETRY_CODES.includes(e.code) || wait > MAX_RETRY_WAIT) throw e;
+        await this._sleep(wait);
+      }
+    }
   }
 }
 
@@ -212,7 +241,9 @@ async function call(method, url, body, timeout, apiKey, raw = false, asText = fa
   if (res.ok) return { status: res.status, json: parsed };
   if (raw && parsed && typeof parsed === "object") return { status: res.status, json: parsed };
   const err = (parsed && typeof parsed === "object" && parsed.error) || {};
-  throw new WikiVectorsError(res.status, err.code || "http_error", err.message || text.slice(0, 200) || res.statusText, err.request_id);
+  const header = res.headers.get("retry-after");
+  const retryAfter = Number.isInteger(err.retry_after) ? err.retry_after : /^\d+$/.test(header || "") ? Number(header) : null;
+  throw new WikiVectorsError(res.status, err.code || "http_error", err.message || text.slice(0, 200) || res.statusText, err.request_id, err.retryable === true, retryAfter);
 }
 
 function clean(o) {
