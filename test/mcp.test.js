@@ -23,7 +23,7 @@ before(async () => {
         return reply(200, { jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: "Aurora (No key: free tries, 20 an hour. get_key)" }], isError: false } });
       if (msg.method === "tools/call" && !req.headers.authorization)
         return reply(401, { error: { code: "missing_api_key", message: "Send your key as: Authorization: Bearer wv_live_…" } });
-      if (req.headers.authorization === "Bearer wv_live_bad")
+      if (req.headers.authorization === "Bearer wv_live_bad" || req.headers.authorization === "Bearer sk-ant-123")
         return reply(401, { error: { code: "invalid_api_key", message: "That API key is not valid." } });
       if (msg.method === "tools/call" && msg.params.name === "boom") { res.writeHead(502); return res.end("bad gateway"); }
       reply(200, { jsonrpc: "2.0", id: msg.id, result: { echo: msg.method } });
@@ -91,6 +91,27 @@ test("a 401 (bad key, or an older server) is still a readable tool error naming 
   assert.equal(r.got[0].result.isError, true);
   assert.match(r.got[0].result.content[0].text, /WIKIVECTORS_KEY/);
   assert.match(r.got[0].result.content[0].text, /get_key/);
+  // The key IS set, so don't tell them to add it: say it was not accepted,
+  // with the server's own reason, and never echo the key itself.
+  const text = r.got[0].result.content[0].text;
+  assert.match(text, /key in WIKIVECTORS_KEY was not accepted/);
+  assert.match(text, /That API key is not valid\./);
+  assert.doesNotMatch(text, /Add WIKIVECTORS_KEY/);
+  assert.doesNotMatch(text, /wv_live_bad/);
+});
+
+test("a key pasted with quotes or with \"Bearer \" in front is cleaned before sending", async () => {
+  for (const k of ['"wv_live_test"', "'wv_live_test'", "Bearer wv_live_test", " bearer \"wv_live_test\"\n"]) {
+    seen = [];
+    const r = await run([JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })], 1, { WIKIVECTORS_KEY: k });
+    assert.equal(r.got[0].id, 1, k);
+    assert.equal(seen[0].auth, "Bearer wv_live_test", k);
+  }
+});
+
+test("a key that does not look like ours says so in the 401 message", async () => {
+  const r = await run([JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } })], 1, { WIKIVECTORS_KEY: "sk-ant-123" });
+  assert.match(r.got[0].result.content[0].text, /does not start with wv_live_/);
 });
 
 test("server or network trouble becomes a JSON-RPC error with the same id", async () => {
