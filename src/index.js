@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.10.1";
+export const VERSION = "0.10.2";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 // Errors where the API did not run the call, so trying again is safe and free.
@@ -225,6 +225,26 @@ export async function requestKey(email, app, { onCode, baseUrl = DEFAULT_BASE_UR
   }
 }
 
+// Node's fetch says only "fetch failed"; the real reason is in e.cause.
+const NET = {
+  ECONNREFUSED: "the connection was refused",
+  ENOTFOUND: "the name could not be looked up (DNS)",
+  EAI_AGAIN: "the name could not be looked up (DNS)",
+  ECONNRESET: "the connection was cut",
+  ETIMEDOUT: "the connection timed out",
+  UND_ERR_CONNECT_TIMEOUT: "the connection timed out",
+  CERT_HAS_EXPIRED: "the TLS certificate check failed",
+  UNABLE_TO_VERIFY_LEAF_SIGNATURE: "the TLS certificate check failed (a proxy may be in the way)",
+  SELF_SIGNED_CERT_IN_CHAIN: "the TLS certificate check failed (a proxy may be in the way)",
+};
+
+/** @internal Plain words for a failed fetch (shared with bin/wikivectors.js). */
+export function _netReason(e) {
+  const c = e && e.cause;
+  const code = c && (c.code || (c.errors && c.errors[0] && c.errors[0].code));
+  return NET[code] || (code ? code : (c && c.message) || (e && e.message) || "unknown error");
+}
+
 // One HTTP call. Resolves to { status, json }. Errors reject with WikiVectorsError, unless raw: then a JSON error body comes back.
 // asText: resolves to { status, text, headers } instead (CSV).
 async function call(method, url, body, timeout, apiKey, raw = false, asText = false) {
@@ -250,7 +270,7 @@ async function call(method, url, body, timeout, apiKey, raw = false, asText = fa
     if (cause.code === "ECONNREFUSED") {
       throw new WikiVectorsError(0, "cannot_connect", `Could not connect to ${host} (refused). Try again in a few seconds.`, undefined, true, RESTART_WAIT);
     }
-    throw new WikiVectorsError(0, "connection_error", `Could not reach ${host}: ${cause.code || cause.message || (e && e.message) || e}`, undefined, false, null);
+    throw new WikiVectorsError(0, "connection_error", `Could not reach ${host}: ${_netReason(e)}. Check this computer's internet connection, proxy or firewall, then try again. Status: https://wikivectors.com/health`, undefined, false, null);
   }
   if (asText && res.ok) return { status: res.status, text, headers: res.headers };
   let parsed = null;
