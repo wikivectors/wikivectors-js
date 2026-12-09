@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.9.0";
+export const VERSION = "0.9.1";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 // Errors where the API did not run the call, so trying again is safe and free.
