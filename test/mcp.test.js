@@ -25,6 +25,8 @@ before(async () => {
         return reply(401, { error: { code: "missing_api_key", message: "Send your key as: Authorization: Bearer wv_live_…" } });
       if (req.headers.authorization === "Bearer wv_live_bad" || req.headers.authorization === "Bearer sk-ant-123")
         return reply(401, { error: { code: "invalid_api_key", message: "That API key is not valid." } });
+      if (req.headers.authorization === "Bearer wv_live_bad2") // the live server's full text
+        return reply(401, { error: { code: "invalid_api_key", message: "That API key is not valid. Check or make a key at https://wikivectors.com/account." } });
       if (msg.method === "tools/call" && msg.params.name === "boom") { res.writeHead(502); return res.end("bad gateway"); }
       reply(200, { jsonrpc: "2.0", id: msg.id, result: { echo: msg.method } });
     });
@@ -111,7 +113,7 @@ test("a key pasted with quotes or with \"Bearer \" in front is cleaned before se
 
 test("a key that does not look like ours says so in the 401 message", async () => {
   const r = await run([JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } })], 1, { WIKIVECTORS_KEY: "sk-ant-123" });
-  assert.match(r.got[0].result.content[0].text, /does not start with wv_live_/);
+  assert.match(r.got[0].result.content[0].text, /not valid. It does not start with wv_live_/);
 });
 
 test("server or network trouble becomes a JSON-RPC error with the same id", async () => {
@@ -119,6 +121,23 @@ test("server or network trouble becomes a JSON-RPC error with the same id", asyn
   assert.equal(r.got[0].id, "a");
   assert.equal(r.got[0].error.code, -32603);
   assert.match(r.got[0].error.message, /502/);
+});
+
+test("a bad key's message names the account page once, not twice", async () => {
+  const r = await run([JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } })], 1, { WIKIVECTORS_KEY: "wv_live_bad2" });
+  const text = r.got[0].result.content[0].text;
+  assert.equal(text.split("wikivectors.com/account").length - 1, 1, text);
+  assert.match(text, /That API key is not valid\./);
+});
+
+test("a refused connection says why, not just \"fetch failed\"", async () => {
+  // A high closed port: Node's fetch refuses low ports like 1 as a "bad port".
+  const r = await run([JSON.stringify({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } })], 1, { WIKIVECTORS_BASE_URL: "http://127.0.0.1:59998" });
+  const m = r.got[0].error.message;
+  assert.equal(r.got[0].id, 4);
+  assert.doesNotMatch(m, /fetch failed/);
+  assert.match(m, /refused/i);
+  assert.match(m, /internet|proxy|firewall/);
 });
 
 test("a line that is not JSON gets a parse error", async () => {
