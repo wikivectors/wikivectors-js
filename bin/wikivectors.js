@@ -7,8 +7,7 @@
 //   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors
 //
 // With no key it still works: search_wikipedia and get_pages run as free
-// tries (the home page try box's cap, 20 an hour), and each answer says how
-// to get a free key.
+// tries (500 an hour), and each answer says how to get a free key.
 import { createInterface } from "node:readline";
 import { VERSION, _netReason } from "../src/index.js";
 
@@ -18,7 +17,7 @@ const HELP = `WikiVectors MCP server (stdio). Fresh English Wikipedia for AI app
 
 Add it to your MCP app as a command: npx, args ["-y", "wikivectors"],
 env WIKIVECTORS_KEY. With no key, search and page lookup still work as
-free tries (20 an hour). Free key: https://wikivectors.com/account
+free tries (500 an hour). Free key: https://wikivectors.com/account
 Docs: https://wikivectors.com/docs/mcp
 `;
 
@@ -47,7 +46,7 @@ const badKey = (raw, why = cleanWhy(raw)) =>
   "The key in WIKIVECTORS_KEY was not accepted" + (why ? ": " + why.replace(/[.!]?$/, ".") : ".") +
   (key.startsWith("wv_live_") ? "" : " It does not start with wv_live_, so it may be another service's key.") +
   " Copy your key again from https://wikivectors.com/account (free key, 1,000 searches a month) into this MCP server's env in your app's settings," +
-  " or call the get_key tool with your email to get one by email. Remove WIKIVECTORS_KEY to use free tries (search and page lookup, 20 an hour).";
+  " or call the get_key tool with your email to get one by email. Remove WIKIVECTORS_KEY to use free tries (search and page lookup, 500 an hour).";
 
 const netWhy = (e) => {
   if (e && (e.name === "TimeoutError" || e.name === "AbortError")) return "no answer in 120 seconds. Try again in a minute.";
