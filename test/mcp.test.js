@@ -156,3 +156,52 @@ test("--help prints usage on stderr and exits", async () => {
   assert.equal(out, "");
   assert.match(err, /npx -y wikivectors/);
 });
+
+// The Python CLI is also called "wikivectors", so people type `npx wikivectors search Tokyo`.
+// The launcher must say what it is instead of sitting silent. In a terminal (a person) it
+// stops with exit 2; inside an app (piped stdin) it notes it on stderr and keeps serving.
+function runArgs(args, env = {}, input = null) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [BIN, ...args], { env: { PATH: process.env.PATH, WIKIVECTORS_BASE_URL: base, ...env } });
+    let out = "", err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    const t = setTimeout(() => child.kill(), 5000);
+    child.on("close", (code) => { clearTimeout(t); resolve({ code, out, err }); });
+    if (input) child.stdin.write(input + "\n");
+    child.stdin.end();
+  });
+}
+
+test("a command word in a terminal says this is the MCP server and how to search instead", async () => {
+  const r = await runArgs(["search", "Tokyo"], { WIKIVECTORS_ASSUME_TTY: "1" });
+  assert.equal(r.code, 2);
+  assert.equal(r.out, "");
+  assert.match(r.err, /MCP server/);
+  assert.match(r.err, /pip install wikivectors/);
+  assert.match(r.err, /wikivectors search "Tokyo"/);
+  assert.match(r.err, /--help/);
+});
+
+test("a command word inside an app is noted on stderr and the server still answers", async () => {
+  const r = await runArgs(["mcp"], { WIKIVECTORS_KEY: "wv_live_test" },
+    JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/list" }));
+  assert.equal(r.code, 0);
+  assert.equal(JSON.parse(r.out.trim()).id, 7);
+  assert.match(r.err, /ignored/);
+});
+
+test("plain npx wikivectors in a terminal prints a one-line hint on stderr, nothing on stdout", async () => {
+  const r = await runArgs([], { WIKIVECTORS_ASSUME_TTY: "1" });
+  assert.equal(r.code, 0);
+  assert.equal(r.out, "");
+  assert.match(r.err, /waiting for an MCP app/i);
+  assert.match(r.err, /--help/);
+});
+
+test("inside an app with no words, stderr stays empty", async () => {
+  const r = await runArgs([], { WIKIVECTORS_KEY: "wv_live_test" },
+    JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/list" }));
+  assert.equal(r.err, "");
+  assert.equal(JSON.parse(r.out.trim()).id, 8);
+});
