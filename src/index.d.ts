@@ -1,8 +1,9 @@
 export declare const VERSION: string;
 export declare const DEFAULT_BASE_URL: string;
 
-/** The API said no. */
+/** The API said no, or no reply came. */
 export declare class WikiVectorsError extends Error {
+  /** HTTP status; 0 when no reply came (codes cannot_connect, timeout, connection_error). */
   status: number;
   code: string;
   /** The API's own message, without status and code. */
