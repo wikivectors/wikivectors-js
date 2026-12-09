@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.10.5";
+export const VERSION = "0.10.6";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 // Errors where the API did not run the call, so trying again is safe and free.
@@ -51,6 +51,18 @@ export class WikiVectors {
     this.timeout = timeout;
     this.maxRetries = maxRetries;
     this._sleep = sleep || ((s) => new Promise((r) => setTimeout(r, s * 1000)));
+    // A guessed method (wv.page, wv.ask) explains itself when called; other unknown names stay undefined.
+    return new Proxy(this, {
+      get(target, prop, receiver) {
+        if (typeof prop !== "string" || prop in target) return Reflect.get(target, prop, receiver);
+        const right = methodHint(prop);
+        if (!right) return undefined;
+        return () => {
+          const ex = METHOD_EXAMPLES[right] ? ` ${METHOD_EXAMPLES[right]}` : "";
+          throw new TypeError(`WikiVectors has no method "${prop}". Did you mean ${right}()?${ex} Docs: https://www.npmjs.com/package/wikivectors`);
+        };
+      },
+    });
   }
 
   /** Best-matching paragraphs, best first (POST /v1/search). Returns the results list. */
@@ -307,6 +319,40 @@ async function call(method, url, body, timeout, apiKey, raw = false, asText = fa
     throw new WikiVectorsError(504, "timeout", "No reply in time (504). The call may have run; try again if you need it.", undefined, true, retryAfter);
   }
   throw new WikiVectorsError(res.status, err.code || "http_error", err.message || text.slice(0, 200) || res.statusText, err.request_id, err.retryable === true, retryAfter);
+}
+
+// Method names people guess: our CLI and MCP tool names, other Wikipedia and search APIs.
+// Keys are lowercase with no underscores. Same list as METHOD_GUESSES in the Python SDK.
+const METHOD_GUESSES = {
+  pages: ["page", "getpage", "getpages", "article", "getarticle", "articles", "lookup", "fetch", "read", "get", "summary", "content", "pagetext", "wiki"],
+  search: ["searchwikipedia", "query", "find", "retrieve", "searchpassages", "vectorsearch"],
+  answer: ["ask", "answerquestion", "qa", "question", "chat", "complete"],
+  facts: ["fact", "getfacts", "infobox", "getinfobox", "pagefacts", "getpagefacts"],
+  tables: ["table", "gettables", "getpagetables", "pagetables", "gettable"],
+  tableCsv: ["csv", "tablecsv", "tabletocsv", "getcsv"],
+  similar: ["findsimilar", "related", "morelikethis", "getsimilar"],
+  changes: ["changessince", "recentchanges", "getchanges", "feed", "edits"],
+  identify: ["resolve", "entity", "getentity", "disambiguate", "identifyentity", "link"],
+  titles: ["autocomplete", "suggest", "listtitles", "prefix", "gettitles", "completetitle"],
+  checks: ["check", "factcheck", "verify", "verifyclaims", "runchecks"],
+  watch: ["subscribe", "webhook", "addwatch"],
+  watches: ["listwatches", "getwatches", "subscriptions"],
+  unwatch: ["unsubscribe", "removewatch", "deletewatch"],
+};
+const METHOD_EXAMPLES = {
+  pages: 'wv.pages("Tokyo")', search: 'wv.search("Tokyo", { limit: 3 })', answer: 'wv.answer("How tall is Mount Fuji?")',
+  facts: 'wv.facts("Tokyo")', tables: 'wv.tables("Tokyo")', tableCsv: 'wv.tableCsv("Tokyo", { table: 1 })',
+  similar: 'wv.similar("Tokyo")', identify: 'wv.identify("Paris")', titles: 'wv.titles({ prefix: "Tok" })',
+};
+
+// The right method for a guessed name (snake_case, other case, or a known guess), or null.
+function methodHint(name) {
+  const plain = name.toLowerCase().replace(/_/g, "");
+  const methods = Object.getOwnPropertyNames(WikiVectors.prototype).filter((n) => n !== "constructor" && !n.startsWith("_"));
+  const same = methods.find((m) => m.toLowerCase() === plain);
+  if (same) return same;
+  for (const [right, guesses] of Object.entries(METHOD_GUESSES)) if (guesses.includes(plain)) return right;
+  return null;
 }
 
 // Names people guess for "how many results", from other search APIs.
