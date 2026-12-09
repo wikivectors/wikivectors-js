@@ -118,7 +118,11 @@ const key = await requestKey("ada@example.com", "My App"); // logs the code, wai
 const wv = new WikiVectors({ apiKey: key });
 ```
 
-Errors throw `WikiVectorsError` with `.status`, `.code`, `.detail` and `.requestId`.
+Errors throw `WikiVectorsError` with `.status`, `.code`, `.detail`, `.requestId`, `.retryable` and `.retryAfter`.
+`retryable` is true when the same call can work later, after `retryAfter` seconds.
+When we are busy (`rate_limited`, `search_unavailable`) the client waits and tries again
+by itself, up to 2 times; those calls never ran, so nothing is charged twice.
+`new WikiVectors({ maxRetries: 0 })` turns that off.
 
 ## License
 
