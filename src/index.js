@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.10.4";
+export const VERSION = "0.10.5";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 // Errors where the API did not run the call, so trying again is safe and free.
@@ -42,7 +42,9 @@ const envKey = () => (typeof process !== "undefined" && process.env ? process.en
  * maxRetries times (0 turns it off). Those calls never ran, so a retry is never charged twice.
  */
 export class WikiVectors {
-  constructor({ apiKey, baseUrl = DEFAULT_BASE_URL, timeout = 30000, maxRetries = 2, sleep } = {}) {
+  constructor(opts = {}) {
+    checkOpts("WikiVectors", opts, ["apiKey", "baseUrl", "timeout", "maxRetries", "sleep"]);
+    const { apiKey, baseUrl = DEFAULT_BASE_URL, timeout = 30000, maxRetries = 2, sleep } = opts;
     this.apiKey = apiKey || envKey();
     if (!this.apiKey) throw new Error("Pass apiKey or set WIKIVECTORS_KEY. Get a free key at https://wikivectors.com/account");
     this.baseUrl = baseUrl.replace(/\/+$/, "");
@@ -52,12 +54,16 @@ export class WikiVectors {
   }
 
   /** Best-matching paragraphs, best first (POST /v1/search). Returns the results list. */
-  async search(query, { limit, maxAgeDays, minMatch } = {}) {
+  async search(query, opts = {}) {
+    needText("search", query);
+    const { limit, maxAgeDays, minMatch } = checkOpts("search", opts, ["limit", "maxAgeDays", "minMatch"]);
     return (await this._request("POST", "/v1/search", clean({ query, limit, max_age_days: maxAgeDays, min_match: minMatch }))).results;
   }
 
   /** A short answer that cites its paragraphs, or answered: false (POST /v1/answer). */
-  answer(query, { options } = {}) {
+  async answer(query, opts = {}) {
+    needText("answer", query);
+    const { options } = checkOpts("answer", opts, ["options"]);
     return this._request("POST", "/v1/answer", clean({ query, options }));
   }
 
@@ -70,7 +76,8 @@ export class WikiVectors {
    *   const r = await wv.checks({ alive: "Is Ada Lovelace alive?" }, { type: "yes_no" });
    *   r.checks[0].value; // false
    */
-  async checks(checks, { type } = {}) {
+  async checks(checks, opts = {}) {
+    const { type } = checkOpts("checks", opts, ["type"]);
     const list = Array.isArray(checks) ? checks : Object.entries(checks).map(([name, question]) => ({ name, question }));
     const body = list.map((c) => {
       const o = typeof c === "string" ? { question: c } : { ...c };
@@ -88,7 +95,8 @@ export class WikiVectors {
    * { asOf: "2020-06-01" } (1-5 titles) gives each page as Wikipedia had it then.
    * pages(null, { wikidataIds: ["Q42"] }) looks pages up by Wikidata item id instead.
    */
-  async pages(titles, { full, asOf, wikidataIds } = {}) {
+  async pages(titles, opts = {}) {
+    const { full, asOf, wikidataIds } = checkOpts("pages", opts, ["full", "asOf", "wikidataIds"]);
     const list = (x) => (typeof x === "string" ? [x] : [...x]);
     if ((titles == null) === (wikidataIds == null)) throw new TypeError("pages() needs titles or wikidataIds, not both");
     const body = titles != null ? { titles: list(titles) } : { wikidata_ids: list(wikidataIds) };
@@ -101,7 +109,9 @@ export class WikiVectors {
    * A page's infobox as structured facts (GET /v1/pages/{title}/facts).
    * { asOf: "2020-06-01" } gives the infobox as Wikipedia had it then.
    */
-  facts(title, { asOf } = {}) {
+  async facts(title, opts = {}) {
+    needText("facts", title);
+    const { asOf } = checkOpts("facts", opts, ["asOf"]);
     return this._request("GET", `/v1/pages/${encodeURIComponent(title)}/facts`, undefined, { as_of: asOf });
   }
 
@@ -112,7 +122,9 @@ export class WikiVectors {
    * first time can come back with status "pending": retry shortly.
    * { table: 2 } gives only the second table (tables count from 1); tables_total says how many.
    */
-  tables(title, { table } = {}) {
+  async tables(title, opts = {}) {
+    needText("tables", title);
+    const { table } = checkOpts("tables", opts, ["table"]);
     return this._request("GET", `/v1/pages/${encodeURIComponent(title)}/tables`, undefined, { table });
   }
 
@@ -122,7 +134,9 @@ export class WikiVectors {
    * keep the attribution with the data (CC BY-SA). A page we are still reading rejects
    * with WikiVectorsError code "pending" (not counted): retry in a minute.
    */
-  async tableCsv(title, { table = 1 } = {}) {
+  async tableCsv(title, opts = {}) {
+    needText("tableCsv", title);
+    const { table = 1 } = checkOpts("tableCsv", opts, ["table"]);
     const q = new URLSearchParams({ table: String(table), format: "csv" });
     const url = `${this.baseUrl}/v1/pages/${encodeURIComponent(title)}/tables?${q}`;
     const { text, headers } = await this._send("GET", url, undefined, this.timeout, true);
@@ -138,7 +152,9 @@ export class WikiVectors {
   }
 
   /** Which page a name means, e.g. identify("Michael Jordan", { hint: "professor" }) (POST /v1/identify). */
-  identify(name, { hint, kind } = {}) {
+  async identify(name, opts = {}) {
+    needText("identify", name);
+    const { hint, kind } = checkOpts("identify", opts, ["hint", "kind"]);
     return this._request("POST", "/v1/identify", clean({ name, hint, kind }));
   }
 
@@ -147,24 +163,27 @@ export class WikiVectors {
    * similar("Ada Lovelace") or similar({ title, limit }) or similar({ passageId, limit }) (passage_id from search).
    */
   similar(arg, opts = {}) {
-    const o = typeof arg === "string" ? { ...opts, title: arg } : { ...(arg || {}) };
+    const o = typeof arg === "string" ? { ...checkOpts("similar", opts, ["limit"]), title: arg } : { ...checkOpts("similar", arg || {}, ["title", "passageId", "limit"]) };
     if ((o.title == null) === (o.passageId == null)) throw new Error("Pass title or passageId (one of them).");
     return this._request("POST", "/v1/similar", clean({ title: o.title, passage_id: o.passageId, limit: o.limit }));
   }
 
   /** Page titles by their start or a pattern (GET /v1/titles). */
-  titles({ prefix, pattern, sort, limit, offset } = {}) {
+  async titles(opts = {}) {
+    const { prefix, pattern, sort, limit, offset } = checkOpts("titles", opts, ["prefix", "pattern", "sort", "limit", "offset"]);
     return this._request("GET", "/v1/titles", undefined, { prefix, pattern, sort, limit, offset });
   }
 
   /** Recent edits we have loaded (GET /v1/changes). Pass next_after back as after to page on. */
-  changes({ pages, prefix, pattern, since, after, limit } = {}) {
+  async changes(opts = {}) {
+    let { pages, prefix, pattern, since, after, limit } = checkOpts("changes", opts, ["pages", "prefix", "pattern", "since", "after", "limit"]);
     if (Array.isArray(pages)) pages = pages.join("|");
     return this._request("GET", "/v1/changes", undefined, { pages, prefix, pattern, since, after, limit });
   }
 
   /** Get a POST to callbackUrl when a page (or a family of pages) changes (POST /v1/watches). */
-  watch({ callbackUrl, page, prefix, pattern }) {
+  async watch(opts) {
+    const { callbackUrl, page, prefix, pattern } = checkOpts("watch", opts || {}, ["callbackUrl", "page", "prefix", "pattern"]);
     return this._request("POST", "/v1/watches", clean({ page, prefix, pattern, callback_url: callbackUrl }));
   }
 
@@ -288,6 +307,33 @@ async function call(method, url, body, timeout, apiKey, raw = false, asText = fa
     throw new WikiVectorsError(504, "timeout", "No reply in time (504). The call may have run; try again if you need it.", undefined, true, retryAfter);
   }
   throw new WikiVectorsError(res.status, err.code || "http_error", err.message || text.slice(0, 200) || res.statusText, err.request_id, err.retryable === true, retryAfter);
+}
+
+// Names people guess for "how many results", from other search APIs.
+const LIMIT_GUESSES = ["k", "n", "topK", "top_k", "topN", "top_n", "count", "max", "maxResults", "max_results", "numResults", "num_results", "size", "results"];
+const KEY_GUESSES = ["key", "api_key", "apikey", "apiKEY", "token", "wikivectorsKey"];
+
+// Throws a TypeError naming the right option when a name is wrong (snake_case from the REST docs,
+// or a guess like topK), instead of dropping it without a word. Returns opts.
+function checkOpts(method, opts, allowed) {
+  if (opts == null) return {};
+  if (typeof opts !== "object" || Array.isArray(opts)) throw new TypeError(`${method}() options must be an object, like { ${allowed[0]}: ... }.`);
+  for (const [k, v] of Object.entries(opts)) {
+    if (v === undefined || allowed.includes(k)) continue;
+    const camel = k.replace(/_([a-z])/g, (_, c) => c.toUpperCase());
+    let guess = allowed.find((a) => a === camel || a.toLowerCase() === k.toLowerCase().replace(/_/g, ""));
+    if (!guess && LIMIT_GUESSES.includes(k) && allowed.includes("limit")) guess = "limit";
+    if (!guess && KEY_GUESSES.includes(k) && allowed.includes("apiKey")) guess = "apiKey";
+    if (!guess && ["url", "base", "endpoint", "host"].includes(k) && allowed.includes("baseUrl")) guess = "baseUrl";
+    throw new TypeError(`${method}() has no option "${k}". ${guess ? `Did you mean ${guess}?` : `Its options: ${allowed.join(", ")}.`} Docs: https://www.npmjs.com/package/wikivectors`);
+  }
+  return opts;
+}
+
+// The question or title goes first, as a string: search("Tokyo", { limit: 3 }), not search({ query: "Tokyo" }).
+function needText(method, v) {
+  if (typeof v === "string") return;
+  throw new TypeError(`${method}() takes the text first, then options: ${method === "search" ? 'search("Tokyo", { limit: 3 })' : `${method}("Tokyo")`}.`);
 }
 
 function clean(o) {
