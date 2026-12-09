@@ -7,6 +7,7 @@ import { WikiVectors, WikiVectorsError, requestKey, VERSION } from "../src/index
 const PASSAGE = { passage_id: 7, title: "2026 FIFA World Cup", text: "Spain won the final.", permalink: "https://en.wikipedia.org/w/index.php?oldid=1" };
 const CSV_BODY = 'Ward,Note\r\nAdachi,"big, north"\r\n';
 let calls = [];
+const busy = {}; // query -> how many busy replies are left before it answers
 let polls = [];
 let server, base;
 
@@ -22,6 +23,11 @@ before(async () => {
       const p = u.pathname;
       if (p === "/v1/search") {
         if (body.query === "boom") return reply(429, { error: { code: "rate_limited", message: "Slow down.", request_id: "r1" } });
+        if (busy[body.query] > 0) {
+          busy[body.query]--;
+          const [code, status, wait] = { busy: ["rate_limited", 429, 1], down: ["search_unavailable", 503, 2], slow: ["rate_limited", 429, 600], broken: ["server_error", 500, 5] }[body.query];
+          return reply(status, { error: { code, message: "Try again.", request_id: "r5", retryable: true, retry_after: wait } });
+        }
         return reply(200, { results: [PASSAGE] });
       }
       if (p === "/v1/answer" && body.checks) {
@@ -85,6 +91,47 @@ test("search leaves out unset options", async () => {
 
 test("errors carry status, code, message, request id", async () => {
   await assert.rejects(wv().search("boom"), (e) => e instanceof WikiVectorsError && e.status === 429 && e.code === "rate_limited" && e.message.includes("Slow down.") && e.requestId === "r1");
+});
+
+test("errors say if a retry can help", async () => {
+  busy.busy = 99;
+  const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: base, maxRetries: 0 });
+  await assert.rejects(w.search("busy"), (e) => e.code === "rate_limited" && e.retryable === true && e.retryAfter === 1);
+  await assert.rejects(wv().search("boom"), (e) => e.retryable === false && e.retryAfter === null);
+  busy.busy = 0;
+});
+
+test("busy moments retry by themselves", async () => {
+  const waits = [];
+  const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: base, sleep: async (s) => waits.push(s) });
+  for (const [q, wait] of [["busy", 1], ["down", 2]]) {
+    busy[q] = 2; calls = []; waits.length = 0;
+    assert.deepEqual(await w.search(q), [PASSAGE]);
+    assert.equal(calls.length, 3);
+    assert.deepEqual(waits, [wait, wait]);
+  }
+});
+
+test("retries stop after maxRetries", async () => {
+  busy.busy = 99; calls = [];
+  const waits = [];
+  const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: base, maxRetries: 2, sleep: async (s) => waits.push(s) });
+  await assert.rejects(w.search("busy"), (e) => e.code === "rate_limited");
+  assert.equal(calls.length, 3);
+  assert.equal(waits.length, 2);
+  busy.busy = 0;
+});
+
+test("no retry for long waits or calls that may have run", async () => {
+  const waits = [];
+  const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: base, sleep: async (s) => waits.push(s) });
+  for (const q of ["slow", "broken"]) {
+    busy[q] = 1; calls = [];
+    await assert.rejects(w.search(q), (e) => e.retryable === true);
+    assert.equal(calls.length, 1);
+    assert.deepEqual(waits, []);
+    busy[q] = 0;
+  }
 });
 
 test("non-JSON error still raises", async () => {
