@@ -99,7 +99,7 @@ The package also runs as an MCP server over stdio. It passes each call to the ho
 
 Claude Code: `claude mcp add wikivectors -e WIKIVECTORS_KEY=wv_live_... -- npx -y wikivectors`
 
-No key yet? Start it without one: `search_wikipedia` and `get_pages` work as free tries (20 an hour, 5 results, same as the try box on wikivectors.com). For the rest, ask your AI to call `get_key` with your email, or get a free key (1,000 searches a month) at https://wikivectors.com/account. Apps that take a URL can skip the command and use `https://wikivectors.com/mcp` directly. More: https://wikivectors.com/docs/mcp
+No key yet? Start it without one: `search_wikipedia` and `get_pages` work as free tries (500 an hour, 5 results). For the rest, ask your AI to call `get_key` with your email, or get a free key (1,000 searches a month) at https://wikivectors.com/account. Apps that take a URL can skip the command and use `https://wikivectors.com/mcp` directly. More: https://wikivectors.com/docs/mcp
 
 ### Try it on Glama
 
