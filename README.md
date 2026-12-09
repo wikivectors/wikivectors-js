@@ -123,6 +123,9 @@ Errors throw `WikiVectorsError` with `.status`, `.code`, `.detail`, `.requestId`
 When we are busy (`rate_limited`, `search_unavailable`) the client waits and tries again
 by itself, up to 2 times; those calls never ran, so nothing is charged twice.
 `new WikiVectors({ maxRetries: 0 })` turns that off.
+Network trouble raises the same error: `unavailable` (we are restarting, a few seconds; retried),
+and status 0 with `cannot_connect` (refused; retried), `timeout` (the call may have run; not retried)
+or `connection_error`.
 
 ## License
 
