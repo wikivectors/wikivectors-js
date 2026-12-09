@@ -184,8 +184,34 @@ test("refused connection is a WikiVectorsError and retries", async () => {
 test("unknown host is a WikiVectorsError", async () => {
   const waits = [];
   const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: "http://no-such-host.invalid", sleep: async (s) => waits.push(s) });
-  await assert.rejects(w.search("x"), (e) => e instanceof WikiVectorsError && e.status === 0 && e.code === "connection_error");
+  await assert.rejects(w.search("x"), (e) => e instanceof WikiVectorsError && e.status === 0 && e.code === "connection_error"
+    && /no-such-host\.invalid/.test(e.detail) && /DNS/.test(e.detail) && /internet/.test(e.detail)
+    && e.detail.includes("https://wikivectors.com/health") && !/ENOTFOUND|EAI_AGAIN/.test(e.detail));
   assert.deepEqual(waits, []);
+});
+
+test("network failures say why in plain words", async () => {
+  const real = globalThis.fetch;
+  const fail = (cause) => async () => { throw new TypeError("fetch failed", { cause }); };
+  const cases = [
+    // A connect timeout: the call never ran, so no "may have run" and no retry.
+    [{ code: "UND_ERR_CONNECT_TIMEOUT" }, /connection timed out/],
+    [{ code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" }, /certificate/],
+    [{ code: "ECONNRESET" }, /connection was cut/],
+    [{ errors: [{ code: "ENOTFOUND" }] }, /DNS/],
+  ];
+  try {
+    for (const [cause, want] of cases) {
+      globalThis.fetch = fail(cause);
+      const waits = [];
+      const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: "https://example.test", sleep: async (s) => waits.push(s) });
+      await assert.rejects(w.search("x"), (e) => e.code === "connection_error" && e.retryable === false
+        && want.test(e.detail) && /internet/.test(e.detail) && !/may have run/.test(e.detail));
+      assert.deepEqual(waits, []);
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test("timeout is a WikiVectorsError and not retried", async () => {
