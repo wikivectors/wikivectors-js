@@ -6,11 +6,14 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.9.1";
+export const VERSION = "0.10.0";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 // Errors where the API did not run the call, so trying again is safe and free.
-const RETRY_CODES = ["rate_limited", "search_unavailable"];
+// Calls that never ran: our busy replies, a restart gap at the front server, a refused connection.
+const RETRY_CODES = ["rate_limited", "search_unavailable", "unavailable", "cannot_connect"];
+// Seconds to wait before trying again after a restart gap or a refused connection.
+const RESTART_WAIT = 2;
 // Longest wait (seconds) a retry may take inside one call.
 const MAX_RETRY_WAIT = 10;
 
@@ -228,13 +231,27 @@ async function call(method, url, body, timeout, apiKey, raw = false, asText = fa
   const headers = { Accept: asText ? "text/csv, application/json" : "application/json", "User-Agent": `wikivectors-js/${VERSION}` };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(timeout),
-  });
-  const text = await res.text();
+  const host = new URL(url).host;
+  let res, text;
+  try {
+    res = await fetch(url, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(timeout),
+    });
+    text = await res.text();
+  } catch (e) {
+    // No reply came: status 0, with a code that says what happened.
+    if (e && (e.name === "TimeoutError" || e.name === "AbortError")) {
+      throw new WikiVectorsError(0, "timeout", `No reply from ${host} in ${timeout / 1000} s. The call may have run; try again, or pass a bigger timeout.`, undefined, true, null);
+    }
+    const cause = (e && e.cause) || {};
+    if (cause.code === "ECONNREFUSED") {
+      throw new WikiVectorsError(0, "cannot_connect", `Could not connect to ${host} (refused). Try again in a few seconds.`, undefined, true, RESTART_WAIT);
+    }
+    throw new WikiVectorsError(0, "connection_error", `Could not reach ${host}: ${cause.code || cause.message || (e && e.message) || e}`, undefined, false, null);
+  }
   if (asText && res.ok) return { status: res.status, text, headers: res.headers };
   let parsed = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { parsed = undefined; }
@@ -243,6 +260,13 @@ async function call(method, url, body, timeout, apiKey, raw = false, asText = fa
   const err = (parsed && typeof parsed === "object" && parsed.error) || {};
   const header = res.headers.get("retry-after");
   const retryAfter = Number.isInteger(err.retry_after) ? err.retry_after : /^\d+$/.test(header || "") ? Number(header) : null;
+  if (!err.code && (res.status === 502 || res.status === 503)) {
+    // The front server answered for us (we are restarting): the call never ran.
+    throw new WikiVectorsError(res.status, "unavailable", `WikiVectors is restarting (${res.status}). Try again in a few seconds.`, undefined, true, retryAfter ?? RESTART_WAIT);
+  }
+  if (!err.code && res.status === 504) {
+    throw new WikiVectorsError(504, "timeout", "No reply in time (504). The call may have run; try again if you need it.", undefined, true, retryAfter);
+  }
   throw new WikiVectorsError(res.status, err.code || "http_error", err.message || text.slice(0, 200) || res.statusText, err.request_id, err.retryable === true, retryAfter);
 }
 
