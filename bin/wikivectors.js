@@ -10,7 +10,7 @@
 // tries (the home page try box's cap, 20 an hour), and each answer says how
 // to get a free key.
 import { createInterface } from "node:readline";
-import { VERSION } from "../src/index.js";
+import { VERSION, _netReason } from "../src/index.js";
 
 const HELP = `WikiVectors MCP server (stdio). Fresh English Wikipedia for AI apps.
 
@@ -49,24 +49,9 @@ const badKey = (raw, why = cleanWhy(raw)) =>
   " Copy your key again from https://wikivectors.com/account (free key, 1,000 searches a month) into this MCP server's env in your app's settings," +
   " or call the get_key tool with your email to get one by email. Remove WIKIVECTORS_KEY to use free tries (search and page lookup, 20 an hour).";
 
-// Node's fetch says only "fetch failed"; the real reason is in e.cause.
-const NET = {
-  ECONNREFUSED: "the connection was refused",
-  ENOTFOUND: "the name could not be looked up (DNS)",
-  EAI_AGAIN: "the name could not be looked up (DNS)",
-  ECONNRESET: "the connection was cut",
-  ETIMEDOUT: "the connection timed out",
-  UND_ERR_CONNECT_TIMEOUT: "the connection timed out",
-  CERT_HAS_EXPIRED: "the TLS certificate check failed",
-  UNABLE_TO_VERIFY_LEAF_SIGNATURE: "the TLS certificate check failed (a proxy may be in the way)",
-  SELF_SIGNED_CERT_IN_CHAIN: "the TLS certificate check failed (a proxy may be in the way)",
-};
 const netWhy = (e) => {
   if (e && (e.name === "TimeoutError" || e.name === "AbortError")) return "no answer in 120 seconds. Try again in a minute.";
-  const c = e && e.cause;
-  const code = c && (c.code || (c.errors && c.errors[0] && c.errors[0].code));
-  const what = NET[code] || (code ? code : (c && c.message) || (e && e.message) || "unknown error");
-  return what + ". Check this computer's internet connection, proxy or firewall, then try again. Status: https://wikivectors.com/health";
+  return _netReason(e) + ". Check this computer's internet connection, proxy or firewall, then try again. Status: https://wikivectors.com/health";
 };
 
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");
