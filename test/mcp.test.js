@@ -20,7 +20,7 @@ before(async () => {
       const reply = (s, b) => { res.writeHead(s, { "Content-Type": "application/json" }); res.end(JSON.stringify(b)); };
       if (msg.id === undefined) { res.writeHead(202); return res.end(); }
       if (msg.method === "tools/call" && !req.headers.authorization && req.headers["x-wikivectors-keyless"] === "1")
-        return reply(200, { jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: "Aurora (No key: free tries, 20 an hour. get_key)" }], isError: false } });
+        return reply(200, { jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: "Aurora (No key: free tries, 500 an hour. get_key)" }], isError: false } });
       if (msg.method === "tools/call" && !req.headers.authorization)
         return reply(401, { error: { code: "missing_api_key", message: "Send your key as: Authorization: Bearer wv_live_…" } });
       if (req.headers.authorization === "Bearer wv_live_bad" || req.headers.authorization === "Bearer sk-ant-123")
