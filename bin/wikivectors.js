@@ -31,11 +31,21 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 
-const key = (process.env.WIKIVECTORS_KEY || "").trim();
+// Clean the slips of pasting a key into an app's settings: quotes kept from
+// a .env or JSON file, and "Bearer " (we add our own).
+const unquote = (v) => {
+  v = v.trim();
+  return v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.at(-1) === v[0] ? v.slice(1, -1).trim() : v;
+};
+const key = unquote(unquote(process.env.WIKIVECTORS_KEY || "").replace(/^bearer\s+/i, ""));
 const url = (process.env.WIKIVECTORS_BASE_URL || "https://wikivectors.com").replace(/\/+$/, "") + "/mcp";
-const NO_KEY =
-  "This needs a valid WikiVectors key. Add WIKIVECTORS_KEY to this MCP server's env in your app's settings " +
-  "(free key, 1,000 searches a month: https://wikivectors.com/account), or call the get_key tool with your email to get one by email.";
+// A 401 only comes back when a key was sent (no key = free tries), so the
+// key in WIKIVECTORS_KEY is the problem. Never echo the key itself.
+const badKey = (why) =>
+  "The key in WIKIVECTORS_KEY was not accepted" + (why ? ": " + why : ".") +
+  (key.startsWith("wv_live_") ? "" : " It does not start with wv_live_, so it may be another service's key.") +
+  " Copy your key again from https://wikivectors.com/account (free key, 1,000 searches a month) into this MCP server's env in your app's settings," +
+  " or call the get_key tool with your email to get one by email. Remove WIKIVECTORS_KEY to use free tries (search and page lookup, 20 an hour).";
 
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");
 const fail = (id, code, message) => send({ jsonrpc: "2.0", id, error: { code, message } });
@@ -51,11 +61,12 @@ async function forward(line) {
     const res = await fetch(url, { method: "POST", headers, body: line, signal: AbortSignal.timeout(120000) });
     const text = await res.text();
     if (msg.id === undefined) return; // a notification: nothing to answer
-    if (res.status === 401) {
-      return send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: NO_KEY }] } });
-    }
     let body;
     try { body = JSON.parse(text); } catch { body = undefined; }
+    if (res.status === 401) {
+      const why = body && body.error && typeof body.error.message === "string" ? body.error.message : "";
+      return send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: badKey(why) }] } });
+    }
     if (res.ok && body && body.jsonrpc) return send(body);
     const why = (body && body.error && body.error.message) || text.slice(0, 200) || res.statusText;
     fail(id, -32603, `WikiVectors answered ${res.status}: ${why}`);
