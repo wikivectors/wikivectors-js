@@ -1,6 +1,6 @@
 {
   "name": "wikivectors",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Fresh English Wikipedia for AI apps: search, cited answers, pages, infobox facts, similar pages and a change feed. Zero dependencies.",
   "mcpName": "com.wikivectors/search",
   "type": "module",
