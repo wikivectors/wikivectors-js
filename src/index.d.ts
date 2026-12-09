@@ -8,6 +8,10 @@ export declare class WikiVectorsError extends Error {
   /** The API's own message, without status and code. */
   detail: string;
   requestId?: string;
+  /** True when the same call can work later (busy, still reading a page); false when something must change first (key, body, credits). */
+  retryable: boolean;
+  /** Seconds to wait before trying again, when retryable. */
+  retryAfter: number | null;
 }
 
 /** One Wikipedia paragraph with its link and revision. Text is CC BY-SA 4.0: show attribution or the link. */
@@ -85,6 +89,8 @@ export interface ClientOptions {
   baseUrl?: string;
   /** Milliseconds per call. Default 30000. */
   timeout?: number;
+  /** Retries when we are busy (rate_limited, search_unavailable; waits of 10 s or less). Default 2; 0 turns it off. */
+  maxRetries?: number;
 }
 
 export declare class WikiVectors {
