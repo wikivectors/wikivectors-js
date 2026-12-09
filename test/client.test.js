@@ -2,11 +2,13 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import net from "node:net";
 import { WikiVectors, WikiVectorsError, requestKey, VERSION } from "../src/index.js";
 
 const PASSAGE = { passage_id: 7, title: "2026 FIFA World Cup", text: "Spain won the final.", permalink: "https://en.wikipedia.org/w/index.php?oldid=1" };
 const CSV_BODY = 'Ward,Note\r\nAdachi,"big, north"\r\n';
 let calls = [];
+const gateway = {}; // query -> [status, how many gateway replies are left]
 const busy = {}; // query -> how many busy replies are left before it answers
 let polls = [];
 let server, base;
@@ -22,6 +24,9 @@ before(async () => {
       const reply = (s, b) => { res.writeHead(s, { "Content-Type": "application/json" }); res.end(JSON.stringify(b)); };
       const p = u.pathname;
       if (p === "/v1/search") {
+        const g = gateway[body.query];
+        if (g && g[1] > 0) { g[1]--; res.writeHead(g[0]); return res.end(); } // the front server, while we restart
+        if (body.query === "hang") return setTimeout(() => reply(200, { results: [PASSAGE] }), 1000);
         if (body.query === "boom") return reply(429, { error: { code: "rate_limited", message: "Slow down.", request_id: "r1" } });
         if (busy[body.query] > 0) {
           busy[body.query]--;
@@ -55,7 +60,7 @@ before(async () => {
         return reply(200, { request: "abc123", code: "WXYZ-2345", interval: 1, message: "Approve code WXYZ-2345." });
       }
       if (p === "/v1/keys/agent/abc123") { const [s, b] = polls.shift(); return reply(s, b); }
-      if (p === "/oops") { res.writeHead(502); return res.end("bad gateway"); }
+      if (p === "/oops") { res.writeHead(500); return res.end("oops, not json"); }
       reply(200, { ok: true, path: p });
     });
   });
@@ -135,7 +140,62 @@ test("no retry for long waits or calls that may have run", async () => {
 });
 
 test("non-JSON error still raises", async () => {
-  await assert.rejects(wv()._request("GET", "/oops"), (e) => e.status === 502 && e.code === "http_error" && e.message.includes("bad gateway"));
+  await assert.rejects(wv()._request("GET", "/oops"), (e) => e.status === 500 && e.code === "http_error" && e.message.includes("oops, not json"));
+});
+
+test("restart gap (502/503 from the front server) retries by itself", async () => {
+  const waits = [];
+  const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: base, sleep: async (s) => waits.push(s) });
+  for (const status of [502, 503]) {
+    gateway.gateway = [status, 2]; calls = []; waits.length = 0;
+    assert.equal((await w.search("gateway"))[0].title, "2026 FIFA World Cup");
+    assert.equal(calls.length, 3);
+    assert.deepEqual(waits, [2, 2]);
+  }
+});
+
+test("restart gap error names it", async () => {
+  gateway.gateway = [502, 1];
+  const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: base, maxRetries: 0 });
+  await assert.rejects(w.search("gateway"), (e) => e instanceof WikiVectorsError && e.status === 502 && e.code === "unavailable"
+    && e.retryable === true && e.retryAfter === 2 && /try again/i.test(e.detail));
+});
+
+test("gateway timeout (504) is not retried", async () => {
+  gateway.gateway = [504, 1];
+  const waits = [];
+  const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: base, sleep: async (s) => waits.push(s) });
+  calls = [];
+  await assert.rejects(w.search("gateway"), (e) => e.code === "timeout" && e.retryable === true);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(waits, []);
+  gateway.gateway = [504, 0];
+});
+
+test("refused connection is a WikiVectorsError and retries", async () => {
+  const port = await new Promise((r) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+  const waits = [];
+  const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: `http://127.0.0.1:${port}`, sleep: async (s) => waits.push(s) });
+  await assert.rejects(w.search("x"), (e) => e instanceof WikiVectorsError && e.status === 0 && e.code === "cannot_connect"
+    && e.retryable === true && e.detail.includes(`127.0.0.1:${port}`));
+  assert.deepEqual(waits, [2, 2]);
+});
+
+test("unknown host is a WikiVectorsError", async () => {
+  const waits = [];
+  const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: "http://no-such-host.invalid", sleep: async (s) => waits.push(s) });
+  await assert.rejects(w.search("x"), (e) => e instanceof WikiVectorsError && e.status === 0 && e.code === "connection_error");
+  assert.deepEqual(waits, []);
+});
+
+test("timeout is a WikiVectorsError and not retried", async () => {
+  const waits = [];
+  const w = new WikiVectors({ apiKey: "wv_live_test", baseUrl: base, timeout: 300, sleep: async (s) => waits.push(s) });
+  calls = [];
+  await assert.rejects(w.search("hang"), (e) => e instanceof WikiVectorsError && e.status === 0 && e.code === "timeout"
+    && e.retryable === true && e.detail.includes("0.3 s"));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(waits, []);
 });
 
 test("pages takes a string or a list", async () => {
