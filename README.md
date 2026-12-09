@@ -45,6 +45,9 @@ await wv.changes({ pages: ["Ada Lovelace"] });             // recent edits; pass
 await wv.watch({ page: "Ada Lovelace", callbackUrl: "https://example.com/hook" });
 ```
 
+Options are camelCase (`maxAgeDays`, `asOf`), where the REST API says `max_age_days`, `as_of`.
+A wrong name throws a `TypeError` that says the right one, e.g. `search() has no option "max_age_days". Did you mean maxAgeDays?`
+
 ## LangChain.js
 
 ```bash
