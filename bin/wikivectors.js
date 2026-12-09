@@ -30,6 +30,30 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 
+// The Python CLI is also called "wikivectors", so people type `npx wikivectors search Tokyo`.
+// This command is the MCP server and takes no words. A person at a terminal gets told so
+// and how to search there; an app (stdin piped) gets a note on stderr and is still served.
+const atTerminal = Boolean(process.stdin.isTTY) || process.env.WIKIVECTORS_ASSUME_TTY === "1";
+const words = process.argv.slice(2).filter((a) => !a.startsWith("-"));
+if (words.length) {
+  const CLI = ["search", "answer", "page", "facts", "tables"];
+  const cmd = CLI.includes(words[0]) ? words[0] : "search";
+  const rest = CLI.includes(words[0]) ? words.slice(1) : words;
+  const q = rest.join(" ").replace(/"/g, "") || "Tokyo";
+  const tip =
+    "npx wikivectors is the WikiVectors MCP server for apps (Claude Desktop, Cursor...); it takes no command words.\n" +
+    "To use WikiVectors from a terminal:\n" +
+    `  pip install wikivectors && wikivectors ${cmd} "${q}"\n` +
+    "Set up the MCP server in an app: npx wikivectors --help or https://wikivectors.com/docs/mcp\n";
+  if (atTerminal) {
+    process.stderr.write(tip);
+    process.exit(2);
+  }
+  process.stderr.write(`wikivectors MCP server: ignored the words "${words.join(" ")}" (it takes none). Serving MCP on stdin.\n`);
+} else if (atTerminal) {
+  process.stderr.write("WikiVectors MCP server: waiting for an MCP app on stdin (Ctrl+C to quit). Setup: npx wikivectors --help\n");
+}
+
 // Clean the slips of pasting a key into an app's settings: quotes kept from
 // a .env or JSON file, and "Bearer " (we add our own).
 const unquote = (v) => {
