@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.10.6";
+export const VERSION = "0.10.7";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 // Errors where the API did not run the call, so trying again is safe and free.
@@ -361,6 +361,9 @@ const KEY_GUESSES = ["key", "api_key", "apikey", "apiKEY", "token", "wikivectors
 
 // Throws a TypeError naming the right option when a name is wrong (snake_case from the REST docs,
 // or a guess like topK), instead of dropping it without a word. Returns opts.
+export function _checkOpts(method, opts, allowed) { return checkOpts(method, opts, allowed); }
+export const _LIMIT_GUESSES = LIMIT_GUESSES;
+
 function checkOpts(method, opts, allowed) {
   if (opts == null) return {};
   if (typeof opts !== "object" || Array.isArray(opts)) throw new TypeError(`${method}() options must be an object, like { ${allowed[0]}: ... }.`);
