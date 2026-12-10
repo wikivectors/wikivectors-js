@@ -26,7 +26,7 @@ for (const p of await wv.search("who won the 2026 FIFA World Cup", { limit: 3 })
 ## Everything else
 
 ```js
-await wv.search("who coaches Arsenal", { maxAgeDays: 30 }); // only pages edited in the last 30 days
+await wv.search("who is the manager of Arsenal", { maxAgeDays: 30 }); // only pages edited in the last 30 days
 await wv.answer("who won the 2026 FIFA World Cup");        // short answer + sources, or answered: false
 await wv.checks({ alive: "Is Ada Lovelace alive?" }, { type: "yes_no" }); // many typed questions in one call, each cited
 await wv.checks([{ name: "born", question: "Year Ada Lovelace was born?", type: "number" }]); // value 1815
