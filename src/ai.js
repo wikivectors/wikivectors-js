@@ -11,7 +11,7 @@
 // like /v1/answer. Text is CC BY-SA 4.0: cite the url.
 
 import { tool, jsonSchema } from "ai";
-import { WikiVectors } from "./index.js";
+import { WikiVectors, _checkOpts } from "./index.js";
 
 const LICENSE = "Wikipedia text, CC BY-SA 4.0: cite the url.";
 const MAX_LIMIT = 10;
@@ -25,7 +25,9 @@ function pick(obj, keys) {
  * Options: apiKey (default WIKIVECTORS_KEY), baseUrl, timeout, limit (paragraphs per search, default 5),
  * only (tool names to keep), client (your own WikiVectors).
  */
-export function wikipediaTools({ apiKey, baseUrl, timeout, limit = 5, only, client } = {}) {
+export function wikipediaTools(opts = {}) {
+  // A guessed name (topK, api_key) would be dropped without a word: name the right one.
+  const { apiKey, baseUrl, timeout, limit = 5, only, client } = _checkOpts("wikipediaTools", opts, ["apiKey", "baseUrl", "timeout", "limit", "only", "client"]);
   const wv = client ?? new WikiVectors({ apiKey, baseUrl, timeout });
 
   const tools = {
