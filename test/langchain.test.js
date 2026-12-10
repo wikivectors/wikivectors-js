@@ -58,3 +58,18 @@ test("retriever defaults to k=5 and reads WIKIVECTORS_KEY", { skip }, async () =
     if (old === undefined) delete process.env.WIKIVECTORS_KEY; else process.env.WIKIVECTORS_KEY = old;
   }
 });
+
+// Other retrievers' names for the result count went to LangChain's base class
+// and were dropped: new WikiVectorsRetriever({ topK: 10 }) gave 5. A key named
+// api_key was dropped too. Found 2026-12-10. Each now names the right option.
+test("count and key names say which option to use", { skip }, async () => {
+  const { WikiVectorsRetriever } = await import("../src/langchain.js");
+  for (const name of ["topK", "top_k", "topKResults", "similarityTopK", "limit", "maxResults", "n"]) {
+    assert.throws(() => new WikiVectorsRetriever({ apiKey: "wv_live_x", baseUrl: base, [name]: 10 }),
+      (e) => e instanceof TypeError && e.message.includes(`WikiVectorsRetriever has no option "${name}". Use k: 10`), name);
+  }
+  assert.throws(() => new WikiVectorsRetriever({ apiKey: "wv_live_x", baseUrl: base, searchKwargs: { k: 8 } }), /Use k: 8/);
+  assert.throws(() => new WikiVectorsRetriever({ api_key: "wv_live_x", baseUrl: base }), /no option "api_key"\. Did you mean apiKey\?/);
+  // LangChain's own fields still work.
+  new WikiVectorsRetriever({ apiKey: "wv_live_x", baseUrl: base, tags: ["x"], metadata: { a: 1 }, verbose: false });
+});
