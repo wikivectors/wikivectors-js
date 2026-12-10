@@ -127,3 +127,15 @@ test("generateText runs the tool when the model calls it", { skip }, async () =>
   assert.equal(result.toolName, "searchWikipedia");
   assert.equal(result.output.results[0].url, PASSAGE.url);
 });
+
+// A guessed option name was dropped by the destructuring: wikipediaTools({ topK: 10 })
+// gave 5 per search, { api_key } was ignored. Found 2026-12-10. Each now names the right one.
+test("wrong option names say which one to use", { skip }, async () => {
+  const { wikipediaTools } = await import("../src/ai.js");
+  for (const name of ["topK", "top_k", "k", "maxResults"]) {
+    assert.throws(() => wikipediaTools({ apiKey: "wv_live_x", [name]: 10 }),
+      (e) => e instanceof TypeError && e.message.includes(`wikipediaTools() has no option "${name}". Did you mean limit?`), name);
+  }
+  assert.throws(() => wikipediaTools({ api_key: "wv_live_x" }), /no option "api_key"\. Did you mean apiKey\?/);
+  assert.throws(() => wikipediaTools({ apiKey: "wv_live_x", tools: ["searchWikipedia"] }), /Its options: apiKey, baseUrl, timeout, limit, only, client/);
+});
