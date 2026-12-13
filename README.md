@@ -15,7 +15,7 @@ We tested each one. Full method and data in the linked guides.
 - **Finds by meaning.** Ask in plain words; exact names still come first.
 - **Ready to cite.** Every result has the link, the page version and the license line.
 - **Never stale.** Edits on Wikipedia show up within the hour.
-- **One package, many ways in.** Plain client, LangChain.js retriever and agent tools, Vercel AI SDK tools, and an MCP server for Claude, Cursor and VS Code.
+- **One package, many ways in.** Plain client, zero-dependency OpenAI and Anthropic agent tools, LangChain.js retriever and agent tools, Vercel AI SDK tools, and an MCP server for Claude, Cursor and VS Code.
 
 **Free:** 1,000 searches a month, no card ([get a key](https://wikivectors.com/account)). Then $2 per 1,000, no subscription. [Try it in the browser](https://wikivectors.com/#try) with no key · [Docs](https://wikivectors.com/docs)
 
@@ -112,6 +112,30 @@ const { text } = await generateText({
 ```
 
 Five tools: `searchWikipedia` (paragraphs with link and revision), `getPages` (pages by title), `answerQuestion` (a short cited answer), `checkClaims` (up to 10 typed yes/no, choice, number or text checks in parallel) and `getPageFacts` (structured infobox facts, with optional `asOf` date). Keep only some with `wikipediaTools({ only: ["searchWikipedia", "checkClaims"] })`. Works with `streamText` too. `ai` is only needed for this import.
+
+## OpenAI and Anthropic (zero dependencies)
+
+Not using LangChain or the Vercel AI SDK? `wikivectors/tools` (0.12.0+) gives you the same five agent tools as OpenAI Chat Completions, OpenAI Responses, or Anthropic tool schemas, plus a `callJson()` runner, with zero extra packages.
+
+```js
+import { WikiVectorsTools } from "wikivectors/tools";
+
+const wvTools = new WikiVectorsTools({ limit: 3 }); // reads WIKIVECTORS_KEY; optional only: [...]
+
+// OpenAI Chat Completions (also OpenRouter, Groq, Ollama, LM Studio):
+//   tools: wvTools.openaiChat()
+//   const content = await wvTools.callJson(toolCall.function.name, toolCall.function.arguments);
+
+// OpenAI Responses API:
+//   tools: wvTools.openaiResponses()
+//   const output = await wvTools.callJson(item.name, item.arguments);
+
+// Anthropic Messages API:
+//   tools: wvTools.anthropic()
+//   const content = await wvTools.callJson(block.name, block.input);
+```
+
+Five tools: `search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims` and `get_wikipedia_page_facts`. Use `await wvTools.call(name, args)` if you want the plain object instead of a JSON string.
 
 ## MCP server (Claude Desktop, Cursor, Cline, Windsurf)
 
