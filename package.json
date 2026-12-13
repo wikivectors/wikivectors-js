@@ -1,6 +1,6 @@
 {
   "name": "wikivectors",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Fresh English Wikipedia for AI apps: search, cited answers, pages, infobox facts, similar pages and a change feed. Zero dependencies.",
   "mcpName": "com.wikivectors/search",
   "type": "module",
@@ -29,6 +29,10 @@
     "./openai-agents": {
       "types": "./src/openai-agents.d.ts",
       "default": "./src/openai-agents.js"
+    },
+    "./mastra": {
+      "types": "./src/mastra.d.ts",
+      "default": "./src/mastra.js"
     }
   },
   "files": [
@@ -57,6 +61,7 @@
     "ai-sdk",
     "openai",
     "openai-agents",
+    "mastra",
     "anthropic",
     "gemini",
     "tools",
@@ -75,11 +80,15 @@
   "author": "WikiVectors",
   "peerDependencies": {
     "@langchain/core": ">=0.3.0",
+    "@mastra/core": ">=1.0.0",
     "@openai/agents": ">=0.1.0",
     "ai": ">=5.0.0"
   },
   "peerDependenciesMeta": {
     "@langchain/core": {
+      "optional": true
+    },
+    "@mastra/core": {
       "optional": true
     },
     "@openai/agents": {
@@ -91,6 +100,7 @@
   },
   "devDependencies": {
     "@langchain/core": "^1.5.1",
+    "@mastra/core": "^1.89.0",
     "@openai/agents": "^0.23.2",
     "ai": "^7.0.186"
   }

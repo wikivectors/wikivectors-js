@@ -15,7 +15,7 @@ We tested each one. Full method and data in the linked guides.
 - **Finds by meaning.** Ask in plain words; exact names still come first.
 - **Ready to cite.** Every result has the link, the page version and the license line.
 - **Never stale.** Edits on Wikipedia show up within the hour.
-- **One package, many ways in.** Plain client, zero-dependency OpenAI and Anthropic agent tools, LangChain.js retriever and agent tools, Vercel AI SDK tools, and an MCP server for Claude, Cursor and VS Code.
+- **One package, many ways in.** Plain client, zero-dependency OpenAI, Anthropic and Gemini agent tools, LangChain.js retriever and agent tools, Vercel AI SDK tools, OpenAI Agents SDK tools, Mastra tools, and an MCP server for Claude, Cursor and VS Code.
 
 **Free:** 1,000 searches a month, no card ([get a key](https://wikivectors.com/account)). Then $2 per 1,000, no subscription. [Try it in the browser](https://wikivectors.com/#try) with no key · [Docs](https://wikivectors.com/docs)
 
@@ -133,6 +133,29 @@ console.log(result.finalOutput);
 ```
 
 Strict JSON-schema `FunctionTool` objects (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), plus single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). `@openai/agents` is only needed for this import.
+
+## Mastra
+
+```bash
+npm install wikivectors @mastra/core
+```
+
+```js
+import { Agent } from "@mastra/core/agent";
+import { wikivectorsTools } from "wikivectors/mastra";
+
+const agent = new Agent({
+  id: "wikipedia-researcher",
+  name: "Wikipedia Researcher",
+  instructions: "Verify facts using your Wikipedia tools and cite the permalink.",
+  model: "openai/gpt-4o-mini",
+  tools: wikivectorsTools({ limit: 3 }), // reads WIKIVECTORS_KEY; optional only: [...]
+});
+const result = await agent.generate("Who won the 2026 FIFA World Cup?");
+console.log(result.text);
+```
+
+Five Mastra tools (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), plus single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). Uses Standard Schema v1 JSON Schema directly (zero Zod dependency; works with both Zod v3 and Zod v4 Mastra projects). `@mastra/core` is only needed for this import.
 
 ## OpenAI, Anthropic and Gemini (zero dependencies)
 
