@@ -1,6 +1,6 @@
 {
   "name": "wikivectors",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Fresh English Wikipedia for AI apps: search, cited answers, pages, infobox facts, similar pages and a change feed. Zero dependencies.",
   "mcpName": "com.wikivectors/search",
   "type": "module",
@@ -25,6 +25,10 @@
     "./tools": {
       "types": "./src/tools.d.ts",
       "default": "./src/tools.js"
+    },
+    "./openai-agents": {
+      "types": "./src/openai-agents.d.ts",
+      "default": "./src/openai-agents.js"
     }
   },
   "files": [
@@ -52,6 +56,7 @@
     "vercel-ai-sdk",
     "ai-sdk",
     "openai",
+    "openai-agents",
     "anthropic",
     "gemini",
     "tools",
@@ -70,10 +75,14 @@
   "author": "WikiVectors",
   "peerDependencies": {
     "@langchain/core": ">=0.3.0",
+    "@openai/agents": ">=0.1.0",
     "ai": ">=5.0.0"
   },
   "peerDependenciesMeta": {
     "@langchain/core": {
+      "optional": true
+    },
+    "@openai/agents": {
       "optional": true
     },
     "ai": {
@@ -82,6 +91,7 @@
   },
   "devDependencies": {
     "@langchain/core": "^1.5.1",
+    "@openai/agents": "^0.23.2",
     "ai": "^7.0.186"
   }
 }

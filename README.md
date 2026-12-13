@@ -113,6 +113,27 @@ const { text } = await generateText({
 
 Five tools: `searchWikipedia` (paragraphs with link and revision), `getPages` (pages by title), `answerQuestion` (a short cited answer), `checkClaims` (up to 10 typed yes/no, choice, number or text checks in parallel) and `getPageFacts` (structured infobox facts, with optional `asOf` date). Keep only some with `wikipediaTools({ only: ["searchWikipedia", "checkClaims"] })`. Works with `streamText` too. `ai` is only needed for this import.
 
+## OpenAI Agents SDK
+
+```bash
+npm install wikivectors @openai/agents
+```
+
+```js
+import { Agent, run } from "@openai/agents";
+import { wikivectorsTools } from "wikivectors/openai-agents";
+
+const agent = new Agent({
+  name: "Wikipedia Researcher",
+  instructions: "Verify facts using your Wikipedia tools and cite the permalink.",
+  tools: wikivectorsTools({ limit: 3 }), // reads WIKIVECTORS_KEY; optional only: [...]
+});
+const result = await run(agent, "Who won the 2026 FIFA World Cup?");
+console.log(result.finalOutput);
+```
+
+Strict JSON-schema `FunctionTool` objects (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), plus single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). `@openai/agents` is only needed for this import.
+
 ## OpenAI, Anthropic and Gemini (zero dependencies)
 
 Not using LangChain or the Vercel AI SDK? `wikivectors/tools` gives you the same five agent tools as OpenAI Chat Completions, OpenAI Responses, Anthropic, or Google Gemini (`@google/genai` / REST) tool schemas, plus a `call()` / `callJson()` runner, with zero extra packages.
