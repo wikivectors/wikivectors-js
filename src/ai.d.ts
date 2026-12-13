@@ -1,7 +1,7 @@
 import type { Tool } from "ai";
-import { WikiVectors } from "./index.js";
+import { Check, WikiVectors } from "./index.js";
 
-export type WikipediaToolName = "searchWikipedia" | "getPages" | "answerQuestion";
+export type WikipediaToolName = "searchWikipedia" | "getPages" | "answerQuestion" | "checkClaims" | "getPageFacts";
 
 export interface WikipediaToolsOptions {
   /** Defaults to the WIKIVECTORS_KEY env var. */
@@ -33,11 +33,48 @@ export interface AnswerToolOutput {
   sources: { title: string; section?: string; url: string; revision_id: number; text?: string }[];
 }
 
+export interface CheckClaimsToolOutput {
+  answered: number;
+  checks: {
+    name?: string;
+    question?: string;
+    type?: Check["type"];
+    answered: boolean;
+    value: boolean | number | string | null;
+    answer?: string;
+    detail?: string;
+    no_answer_reason?: string;
+    sources: { ref?: number; title: string; section?: string; url: string; permalink?: string; revision_id: number; text?: string }[];
+  }[];
+  license: string;
+}
+
+export interface PageFactsToolOutput {
+  found: boolean;
+  title?: string;
+  redirected_from?: string;
+  description?: string;
+  status?: string;
+  url?: string;
+  permalink?: string;
+  revision_id?: number;
+  revised_at?: string;
+  reason?: string;
+  infobox?: {
+    type?: string;
+    name?: string;
+    facts: { section?: string; label: string; value: string; date?: string }[];
+  };
+  license: string;
+}
+
 // A type alias (not an interface) so it fits the AI SDK's ToolSet index signature.
 export type WikipediaTools = {
   searchWikipedia: Tool<{ query: string; limit?: number }, SearchToolOutput>;
   getPages: Tool<{ titles: string[] }, PagesToolOutput>;
   answerQuestion: Tool<{ question: string }, AnswerToolOutput>;
+  checkClaims: Tool<{ checks: Check[]; type?: Check["type"] }, CheckClaimsToolOutput>;
+  getPageFacts: Tool<{ title: string; asOf?: string }, PageFactsToolOutput>;
 };
 
 /** Fresh English Wikipedia as Vercel AI SDK tools, for generateText / streamText. */

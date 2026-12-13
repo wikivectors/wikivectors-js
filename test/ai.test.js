@@ -23,6 +23,34 @@ const ANSWER = {
   answer: "Spain.", answered: true, sources: [{ title: "2026 FIFA World Cup", url: PASSAGE.url, revision_id: 1, text: "Spain won the final." }],
   model: "x", searches_charged: 2, mode: "hybrid", request_id: "r1",
 };
+const CHECKS = {
+  answered: 2,
+  checks: [
+    {
+      name: "world_cup", question: "Did Spain win the 2026 FIFA World Cup?", type: "yes_no",
+      answered: true, value: true, answer: "Yes", detail: "Spain won the final [1].", no_answer_reason: null,
+      sources: [{ ref: 1, title: "2026 FIFA World Cup", section: "Final", url: PASSAGE.url, permalink: PASSAGE.permalink, revision_id: 1, text: "Spain won the final." }],
+    },
+    {
+      name: "born", question: "Year Ada Lovelace was born?", type: "number",
+      answered: true, value: 1815, answer: "1815", detail: "Born 10 December 1815 [1].", no_answer_reason: null,
+      sources: [{ ref: 1, title: "Ada Lovelace", url: PAGE.url, permalink: PAGE.permalink, revision_id: 2, text: PAGE.text }],
+    },
+  ],
+  model: "x", searches_charged: 10, mode: "hybrid", request_id: "r2",
+};
+const FACTS = {
+  query: "Ada Lovelace", found: true, page_id: 9, title: "Ada Lovelace", description: "English mathematician",
+  status: "ok", url: PAGE.url, permalink: PAGE.permalink, revision_id: 2, revised_at: "2026-11-01T00:00:00Z",
+  license: "CC BY-SA 4.0", request_id: "r3",
+  infobox: {
+    type: "biography", name: "Ada Lovelace",
+    facts: [
+      { label: "Born", value: "10 December 1815", date: "1815-12-10", links: [{ text: "London", title: "London" }] },
+      { section: "Career", label: "Known for", value: "Mathematics, computing" },
+    ],
+  },
+};
 
 let calls = [];
 let server, base;
@@ -32,10 +60,12 @@ before(async () => {
     let raw = "";
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
-      calls.push({ path: req.url, auth: req.headers.authorization, body: raw ? JSON.parse(raw) : null });
+      const body = raw ? JSON.parse(raw) : null;
+      calls.push({ path: req.url, auth: req.headers.authorization, body });
       const out = req.url === "/v1/search" ? { results: [PASSAGE] }
         : req.url === "/v1/pages" ? { pages: [PAGE] }
-        : req.url === "/v1/answer" ? ANSWER
+        : req.url === "/v1/answer" ? (body && body.checks ? CHECKS : ANSWER)
+        : req.url.startsWith("/v1/pages/") && req.url.includes("/facts") ? FACTS
         : { error: "nope" };
       res.writeHead(out.error ? 404 : 200, { "Content-Type": "application/json" });
       res.end(JSON.stringify(out));
@@ -48,10 +78,10 @@ after(() => server.close());
 
 const opts = { toolCallId: "t1", messages: [] };
 
-test("wikipediaTools gives three tools with a description and a JSON input schema", { skip }, async () => {
+test("wikipediaTools gives five tools with a description and a JSON input schema", { skip }, async () => {
   const { wikipediaTools } = await import("../src/ai.js");
   const tools = wikipediaTools({ apiKey: "wv_live_test", baseUrl: base });
-  assert.deepEqual(Object.keys(tools).sort(), ["answerQuestion", "getPages", "searchWikipedia"]);
+  assert.deepEqual(Object.keys(tools).sort(), ["answerQuestion", "checkClaims", "getPageFacts", "getPages", "searchWikipedia"]);
   for (const t of Object.values(tools)) {
     assert.ok(t.description.length > 20);
     assert.equal(typeof t.execute, "function");
@@ -101,6 +131,69 @@ test("answerQuestion returns the answer and its sources", { skip }, async () => 
     answered: true, answer: "Spain.",
     sources: [{ title: "2026 FIFA World Cup", url: PASSAGE.url, revision_id: 1, text: "Spain won the final." }],
   });
+});
+
+test("checkClaims runs batch checks and returns typed values with citations", { skip }, async () => {
+  const { wikipediaTools } = await import("../src/ai.js");
+  const { checkClaims } = wikipediaTools({ apiKey: "k", baseUrl: base });
+  const out = await checkClaims.execute({
+    checks: [
+      { name: "world_cup", question: "Did Spain win the 2026 FIFA World Cup?", type: "yes_no" },
+      { name: "born", question: "Year Ada Lovelace was born?", type: "number" },
+    ],
+  }, opts);
+  assert.equal(calls.at(-1).path, "/v1/answer");
+  assert.deepEqual(calls.at(-1).body, {
+    checks: [
+      { name: "world_cup", question: "Did Spain win the 2026 FIFA World Cup?", type: "yes_no" },
+      { name: "born", question: "Year Ada Lovelace was born?", type: "number" },
+    ],
+  });
+  assert.equal(out.answered, 2);
+  assert.equal(out.checks[0].value, true);
+  assert.equal(out.checks[0].sources[0].permalink, PASSAGE.permalink);
+  assert.equal(out.checks[1].value, 1815);
+  assert.equal(out.license, "Wikipedia text, CC BY-SA 4.0: cite the url.");
+});
+
+test("checkClaims passes a shared default type and caps at 10 checks", { skip }, async () => {
+  const { wikipediaTools } = await import("../src/ai.js");
+  const { checkClaims } = wikipediaTools({ apiKey: "k", baseUrl: base });
+  const twelve = Array.from({ length: 12 }, (_, i) => ({ name: `c${i + 1}`, question: `Q${i + 1}?` }));
+  await checkClaims.execute({ checks: twelve, type: "yes_no" }, opts);
+  assert.equal(calls.at(-1).body.checks.length, 10);
+  assert.equal(calls.at(-1).body.checks[0].type, "yes_no");
+});
+
+test("getPageFacts fetches structured infobox facts and supports asOf", { skip }, async () => {
+  const { wikipediaTools } = await import("../src/ai.js");
+  const { getPageFacts } = wikipediaTools({ apiKey: "k", baseUrl: base });
+  const out = await getPageFacts.execute({ title: "Ada Lovelace", asOf: "2020-06-01" }, opts);
+  assert.equal(calls.at(-1).path, "/v1/pages/Ada%20Lovelace/facts?as_of=2020-06-01");
+  assert.deepEqual(out, {
+    found: true,
+    title: "Ada Lovelace",
+    description: "English mathematician",
+    status: "ok",
+    url: PAGE.url,
+    permalink: PAGE.permalink,
+    revision_id: 2,
+    revised_at: "2026-11-01T00:00:00Z",
+    infobox: {
+      type: "biography",
+      name: "Ada Lovelace",
+      facts: [
+        { label: "Born", value: "10 December 1815", date: "1815-12-10" },
+        { section: "Career", label: "Known for", value: "Mathematics, computing" },
+      ],
+    },
+    license: "Wikipedia text, CC BY-SA 4.0: cite the url.",
+  });
+});
+
+test("only picks tools you name including new tools", { skip }, async () => {
+  const { wikipediaTools } = await import("../src/ai.js");
+  assert.deepEqual(Object.keys(wikipediaTools({ apiKey: "k", baseUrl: base, only: ["checkClaims", "getPageFacts"] })), ["checkClaims", "getPageFacts"]);
 });
 
 test("only picks tools you name", { skip }, async () => {

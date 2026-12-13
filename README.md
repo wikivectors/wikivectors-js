@@ -100,7 +100,7 @@ const { text } = await generateText({
 });
 ```
 
-Three tools: `searchWikipedia` (paragraphs with link and revision), `getPages` (pages by title) and `answerQuestion` (a short cited answer). Keep only some with `wikipediaTools({ only: ["searchWikipedia"] })`. Works with `streamText` too. `ai` is only needed for this import.
+Five tools: `searchWikipedia` (paragraphs with link and revision), `getPages` (pages by title), `answerQuestion` (a short cited answer), `checkClaims` (up to 10 typed yes/no, choice, number or text checks in parallel) and `getPageFacts` (structured infobox facts, with optional `asOf` date). Keep only some with `wikipediaTools({ only: ["searchWikipedia", "checkClaims"] })`. Works with `streamText` too. `ai` is only needed for this import.
 
 ## MCP server (Claude Desktop, Cursor, Cline, Windsurf)
 
