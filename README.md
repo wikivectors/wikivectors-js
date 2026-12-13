@@ -157,6 +157,27 @@ console.log(result.text);
 
 Five Mastra tools (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), plus single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). Uses Standard Schema v1 JSON Schema directly (zero Zod dependency; works with both Zod v3 and Zod v4 Mastra projects). `@mastra/core` is only needed for this import.
 
+## LlamaIndex.TS
+
+```bash
+npm install wikivectors @llamaindex/core
+```
+
+```js
+import { WikiVectorsRetriever, wikivectorsTools } from "wikivectors/llamaindex";
+
+// Retriever (returns LlamaIndex NodeWithScore objects with TextNode + citation metadata):
+const retriever = new WikiVectorsRetriever({ k: 3 }); // reads WIKIVECTORS_KEY
+for (const { node, score } of await retriever.retrieve("who won the 2026 FIFA World Cup")) {
+  console.log(score, node.metadata.title, node.metadata.permalink);
+}
+
+// Agent tools (FunctionTool[] for @llamaindex/workflow agent({ tools, llm })):
+const tools = wikivectorsTools({ limit: 3 }); // optional only: [...]
+```
+
+Includes `WikiVectorsRetriever` (extends `@llamaindex/core/retriever` `BaseRetriever`) and five `FunctionTool` objects (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), plus single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). Uses JSON Schema directly with zero extra runtime dependencies. `@llamaindex/core` is only needed for this import.
+
 ## OpenAI, Anthropic and Gemini (zero dependencies)
 
 Not using LangChain or the Vercel AI SDK? `wikivectors/tools` gives you the same five agent tools as OpenAI Chat Completions, OpenAI Responses, Anthropic, or Google Gemini (`@google/genai` / REST) tool schemas, plus a `call()` / `callJson()` runner, with zero extra packages.
