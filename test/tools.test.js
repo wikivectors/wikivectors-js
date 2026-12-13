@@ -156,6 +156,10 @@ test("TOOL_NAMES, names, only filter, limit clamp, and option validation", () =>
   assert.deepEqual(sub.openaiChat().map((x) => x.function.name), ["answer_wikipedia_question", "search_wikipedia"]);
   assert.deepEqual(sub.openaiResponses().map((x) => x.name), ["answer_wikipedia_question", "search_wikipedia"]);
   assert.deepEqual(sub.anthropic().map((x) => x.name), ["answer_wikipedia_question", "search_wikipedia"]);
+  assert.deepEqual(sub.gemini()[0].functionDeclarations.map((x) => x.name), ["answer_wikipedia_question", "search_wikipedia"]);
+
+  const empty = new WikiVectorsTools({ client, only: [] });
+  assert.deepEqual(empty.gemini(), []);
 
   const low = new WikiVectorsTools({ client, limit: 0 });
   assert.equal(low.limit, 1);
@@ -215,6 +219,20 @@ test("openaiChat, openaiResponses and anthropic schemas are valid and deep-clone
   }
   anth[0].input_schema.properties.extra = { type: "string" };
   assert.equal("extra" in t.anthropic()[0].input_schema.properties, false);
+
+  const gem = t.gemini();
+  assert.equal(gem.length, 1);
+  assert.equal(gem[0].functionDeclarations.length, 5);
+  for (const decl of gem[0].functionDeclarations) {
+    assert.equal(typeof decl.name, "string");
+    assert.equal(typeof decl.description, "string");
+    assert.equal(decl.parametersJsonSchema.type, "object");
+    assert.equal(decl.parametersJsonSchema.additionalProperties, false);
+    assert.equal("parameters" in decl, false);
+  }
+  assert.match(gem[0].functionDeclarations[0].parametersJsonSchema.properties.limit.description, /default 3/);
+  gem[0].functionDeclarations[0].parametersJsonSchema.required.push("hack");
+  assert.deepEqual(t.gemini()[0].functionDeclarations[0].parametersJsonSchema.required, ["query"]);
 });
 
 test("call() runs all five tools and returns clean cited JSON objects", async () => {

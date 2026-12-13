@@ -1,4 +1,5 @@
-// Zero-dependency agent tools for OpenAI (Chat Completions & Responses API) and Anthropic.
+// Zero-dependency agent tools for OpenAI (Chat Completions & Responses API),
+// Anthropic Messages API, and Google Gemini (@google/genai & Gemini REST API).
 //
 // OpenAI Chat Completions (also OpenRouter, Groq, Ollama, LM Studio):
 //   import { WikiVectorsTools } from "wikivectors/tools";
@@ -13,6 +14,10 @@
 // Anthropic Messages API:
 //   // Pass tools.anthropic() to anthropic.messages.create({ ..., tools: tools.anthropic() })
 //   const content = await tools.callJson(block.name, block.input);
+//
+// Google Gemini (@google/genai or Gemini REST API):
+//   // Pass tools.gemini() to ai.models.generateContent({ ..., config: { tools: tools.gemini() } })
+//   const response = await tools.call(fc.name, fc.args);
 //
 // Text is CC BY-SA 4.0: cite the url.
 
@@ -197,8 +202,8 @@ function parseArgs(name, args) {
 }
 
 /**
- * Zero-dependency Wikipedia agent tools for OpenAI (Chat Completions & Responses API)
- * and Anthropic Messages API.
+ * Zero-dependency Wikipedia agent tools for OpenAI (Chat Completions & Responses API),
+ * Anthropic Messages API, and Google Gemini (@google/genai & Gemini REST API).
  *
  * Covers search_wikipedia, get_wikipedia_pages, answer_wikipedia_question,
  * check_wikipedia_claims and get_wikipedia_page_facts. Pass `only: [...]` to keep a subset.
@@ -263,6 +268,20 @@ export class WikiVectorsTools {
       description: this._specs[name].description,
       input_schema: structuredClone(this._specs[name].parameters),
     }));
+  }
+
+  /** Tool schemas for Google Gemini (@google/genai and the Gemini REST API). */
+  gemini() {
+    if (this._names.length === 0) return [];
+    return [
+      {
+        functionDeclarations: this._names.map((name) => ({
+          name: this._specs[name].name,
+          description: this._specs[name].description,
+          parametersJsonSchema: structuredClone(this._specs[name].parameters),
+        })),
+      },
+    ];
   }
 
   /**

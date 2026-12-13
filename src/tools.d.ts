@@ -58,9 +58,19 @@ export interface AnthropicTool {
   input_schema: ToolJsonSchema;
 }
 
+export interface GeminiFunctionDeclaration {
+  name: ToolName;
+  description: string;
+  parametersJsonSchema: ToolJsonSchema;
+}
+
+export interface GeminiTool {
+  functionDeclarations: GeminiFunctionDeclaration[];
+}
+
 /**
- * Zero-dependency Wikipedia agent tools for OpenAI (Chat Completions & Responses API)
- * and Anthropic Messages API.
+ * Zero-dependency Wikipedia agent tools for OpenAI (Chat Completions & Responses API),
+ * Anthropic Messages API, and Google Gemini (@google/genai & Gemini REST API).
  */
 export declare class WikiVectorsTools {
   readonly limit: number;
@@ -76,6 +86,9 @@ export declare class WikiVectorsTools {
 
   /** Tool schemas for the Anthropic Messages API. */
   anthropic(): AnthropicTool[];
+
+  /** Tool schemas for Google Gemini (@google/genai and the Gemini REST API). */
+  gemini(): GeminiTool[];
 
   /**
    * Run one tool call by name and return a JSON-serializable object.

@@ -113,9 +113,9 @@ const { text } = await generateText({
 
 Five tools: `searchWikipedia` (paragraphs with link and revision), `getPages` (pages by title), `answerQuestion` (a short cited answer), `checkClaims` (up to 10 typed yes/no, choice, number or text checks in parallel) and `getPageFacts` (structured infobox facts, with optional `asOf` date). Keep only some with `wikipediaTools({ only: ["searchWikipedia", "checkClaims"] })`. Works with `streamText` too. `ai` is only needed for this import.
 
-## OpenAI and Anthropic (zero dependencies)
+## OpenAI, Anthropic and Gemini (zero dependencies)
 
-Not using LangChain or the Vercel AI SDK? `wikivectors/tools` (0.12.0+) gives you the same five agent tools as OpenAI Chat Completions, OpenAI Responses, or Anthropic tool schemas, plus a `callJson()` runner, with zero extra packages.
+Not using LangChain or the Vercel AI SDK? `wikivectors/tools` gives you the same five agent tools as OpenAI Chat Completions, OpenAI Responses, Anthropic, or Google Gemini (`@google/genai` / REST) tool schemas, plus a `call()` / `callJson()` runner, with zero extra packages.
 
 ```js
 import { WikiVectorsTools } from "wikivectors/tools";
@@ -133,9 +133,13 @@ const wvTools = new WikiVectorsTools({ limit: 3 }); // reads WIKIVECTORS_KEY; op
 // Anthropic Messages API:
 //   tools: wvTools.anthropic()
 //   const content = await wvTools.callJson(block.name, block.input);
+
+// Google Gemini (@google/genai or Gemini REST API):
+//   config: { tools: wvTools.gemini() }
+//   const response = await wvTools.call(fc.name, fc.args);
 ```
 
-Five tools: `search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims` and `get_wikipedia_page_facts`. Use `await wvTools.call(name, args)` if you want the plain object instead of a JSON string.
+Five tools: `search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims` and `get_wikipedia_page_facts`. Use `await wvTools.call(name, args)` when the provider expects an object (like Gemini `functionResponse.response`), or `await wvTools.callJson(name, args)` for a JSON string.
 
 ## MCP server (Claude Desktop, Cursor, Cline, Windsurf)
 
