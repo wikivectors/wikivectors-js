@@ -1,5 +1,6 @@
 import { BaseRetriever, type BaseRetrieverInput } from "@langchain/core/retrievers";
 import { Document } from "@langchain/core/documents";
+import type { StructuredToolInterface } from "@langchain/core/tools";
 import { WikiVectors } from "./index.js";
 
 export interface WikiVectorsRetrieverInput extends BaseRetrieverInput {
@@ -32,3 +33,31 @@ export declare class WikiVectorsRetriever extends BaseRetriever {
   constructor(fields?: WikiVectorsRetrieverInput);
   _getRelevantDocuments(query: string): Promise<Document<WikiVectorsMetadata>[]>;
 }
+
+export type LangChainToolName =
+  | "search_wikipedia"
+  | "get_wikipedia_pages"
+  | "answer_wikipedia_question"
+  | "check_wikipedia_claims"
+  | "get_wikipedia_page_facts";
+
+export interface LangChainToolsOptions {
+  /** Defaults to the WIKIVECTORS_KEY env var. */
+  apiKey?: string;
+  baseUrl?: string;
+  /** Milliseconds per call (default 30000). */
+  timeout?: number;
+  /** Paragraphs per search when the model doesn't say (default 5, at most 10). */
+  limit?: number;
+  /** Keep only these tools. */
+  only?: LangChainToolName[];
+  /** Use your own client instead of making one. */
+  client?: WikiVectors;
+}
+
+/**
+ * LangChain.js / LangGraph.js agent tools backed by one WikiVectors client:
+ * search_wikipedia, get_wikipedia_pages, answer_wikipedia_question,
+ * check_wikipedia_claims and get_wikipedia_page_facts.
+ */
+export declare function wikivectorsTools(options?: LangChainToolsOptions): StructuredToolInterface[];

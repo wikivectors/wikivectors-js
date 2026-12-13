@@ -15,7 +15,7 @@ We tested each one. Full method and data in the linked guides.
 - **Finds by meaning.** Ask in plain words; exact names still come first.
 - **Ready to cite.** Every result has the link, the page version and the license line.
 - **Never stale.** Edits on Wikipedia show up within the hour.
-- **One package, many ways in.** Plain client, LangChain.js retriever, Vercel AI SDK tools, and an MCP server for Claude, Cursor and VS Code.
+- **One package, many ways in.** Plain client, LangChain.js retriever and agent tools, Vercel AI SDK tools, and an MCP server for Claude, Cursor and VS Code.
 
 **Free:** 1,000 searches a month, no card ([get a key](https://wikivectors.com/account)). Then $2 per 1,000, no subscription. [Try it in the browser](https://wikivectors.com/#try) with no key · [Docs](https://wikivectors.com/docs)
 
@@ -72,6 +72,8 @@ A guessed method says the right one too: `wv.page("Tokyo")` throws `WikiVectors 
 npm install wikivectors @langchain/core
 ```
 
+Retriever:
+
 ```js
 import { WikiVectorsRetriever } from "wikivectors/langchain";
 
@@ -80,7 +82,16 @@ const docs = await retriever.invoke("who was the first woman in space");
 // doc.pageContent is the paragraph; doc.metadata has title, section, url, permalink, revision_id, attribution, score
 ```
 
-Use it in any chain or agent like other retrievers. Each call is one search. `@langchain/core` is only needed for this import; the main client has no dependencies.
+Agent tools (for `model.bindTools(tools)` or LangGraph.js):
+
+```js
+import { wikivectorsTools } from "wikivectors/langchain";
+
+const tools = wikivectorsTools({ limit: 3 }); // reads WIKIVECTORS_KEY
+// Keep a subset: wikivectorsTools({ only: ["search_wikipedia", "check_wikipedia_claims"] })
+```
+
+Five tools: `search_wikipedia` (paragraphs with link and revision), `get_wikipedia_pages` (pages by title), `answer_wikipedia_question` (a short cited answer), `check_wikipedia_claims` (up to 10 typed yes/no, choice, number or text checks in parallel) and `get_wikipedia_page_facts` (structured infobox facts, with optional `as_of` date). `@langchain/core` is only needed for this import; the main client has no dependencies.
 
 ## Vercel AI SDK
 
