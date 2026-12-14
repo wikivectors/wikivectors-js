@@ -1,6 +1,6 @@
 {
   "name": "wikivectors",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Fresh English Wikipedia for AI apps: search, cited answers, pages, infobox facts, similar pages and a change feed. Zero dependencies.",
   "mcpName": "com.wikivectors/search",
   "type": "module",
@@ -41,6 +41,10 @@
     "./strands": {
       "types": "./src/strands.d.ts",
       "default": "./src/strands.js"
+    },
+    "./google-adk": {
+      "types": "./src/google-adk.d.ts",
+      "default": "./src/google-adk.js"
     }
   },
   "files": [
@@ -73,6 +77,8 @@
     "mastra",
     "strands",
     "strands-agents",
+    "google-adk",
+    "adk",
     "anthropic",
     "gemini",
     "tools",
@@ -90,6 +96,7 @@
   "license": "MIT",
   "author": "WikiVectors",
   "peerDependencies": {
+    "@google/adk": ">=0.2.0",
     "@langchain/core": ">=0.3.0",
     "@llamaindex/core": ">=0.6.0",
     "@mastra/core": ">=1.0.0",
@@ -98,6 +105,9 @@
     "ai": ">=5.0.0"
   },
   "peerDependenciesMeta": {
+    "@google/adk": {
+      "optional": true
+    },
     "@langchain/core": {
       "optional": true
     },
@@ -118,6 +128,7 @@
     }
   },
   "devDependencies": {
+    "@google/adk": "^2.6.0",
     "@langchain/core": "^1.5.1",
     "@llamaindex/core": "^0.6.22",
     "@mastra/core": "^1.89.0",
