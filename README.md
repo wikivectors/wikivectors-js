@@ -15,7 +15,7 @@ We tested each one. Full method and data in the linked guides.
 - **Finds by meaning.** Ask in plain words; exact names still come first.
 - **Ready to cite.** Every result has the link, the page version and the license line.
 - **Never stale.** Edits on Wikipedia show up within the hour.
-- **One package, many ways in.** Plain client, zero-dependency OpenAI, Anthropic and Gemini agent tools, LangChain.js retriever and agent tools, LlamaIndex.TS retriever and agent tools, Vercel AI SDK tools, OpenAI Agents SDK tools, Mastra tools, AWS Strands Agents tools, Google ADK tools and toolset, and an MCP server for Claude, Cursor and VS Code.
+- **One package, many ways in.** Plain client, zero-dependency OpenAI, Anthropic and Gemini agent tools, LangChain.js retriever and agent tools, LlamaIndex.TS retriever and agent tools, Vercel AI SDK tools, OpenAI Agents SDK tools, Mastra tools, AWS Strands Agents tools, Google ADK tools and toolset, Firebase Genkit plugin, retriever and tools, and an MCP server for Claude, Cursor and VS Code.
 
 **Free:** 1,000 searches a month, no card ([get a key](https://wikivectors.com/account)). Then $2 per 1,000, no subscription. [Try it in the browser](https://wikivectors.com/#try) with no key · [Docs](https://wikivectors.com/docs)
 
@@ -217,6 +217,35 @@ const agent = new LlmAgent({
 ```
 
 Includes `WikiVectorsToolset` (extends `@google/adk` `BaseToolset`) and `wikivectorsTools()` returning five `FunctionTool` objects (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), plus single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). Uses `@google/genai` `Schema` directly with zero extra runtime dependencies. `@google/adk` is only needed for this import.
+
+## Firebase Genkit
+
+```bash
+npm install wikivectors genkit
+```
+
+```js
+import { genkit } from "genkit";
+import { wikivectorsPlugin, wikivectorsRetrieverRef, wikivectorsTools } from "wikivectors/genkit";
+
+const ai = genkit({
+  plugins: [wikivectorsPlugin({ k: 3, limit: 3 })], // reads WIKIVECTORS_KEY
+});
+
+// Retriever (one Search per call; returns Document objects with citation metadata):
+const docs = await ai.retrieve({
+  retriever: wikivectorsRetrieverRef,
+  query: "who won the 2026 FIFA World Cup",
+});
+for (const doc of docs) {
+  console.log(doc.metadata.title, doc.metadata.permalink);
+}
+
+// Agent tools (pass directly to ai.generate, or reference "wikivectors/search_wikipedia" etc.):
+const tools = wikivectorsTools({ limit: 3 }); // optional only: [...]
+```
+
+Includes `wikivectorsPlugin()` (registers the `wikivectors/wikipedia` retriever and five Wikipedia tools), `wikivectorsRetriever()` (standalone retriever), `wikivectorsRetrieverRef`, and `wikivectorsTools()` (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), plus single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). Uses Genkit's `inputJsonSchema` directly with zero extra runtime dependencies. `genkit` is only needed for this import.
 
 ## OpenAI, Anthropic and Gemini (zero dependencies)
 
