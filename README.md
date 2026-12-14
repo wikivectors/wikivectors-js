@@ -318,6 +318,31 @@ console.log(result.text);
 
 Includes `wikivectorsTools()` (five replay-safe `ServerTool` objects: `search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), `wikivectorsToolDefinitions()` (isomorphic `ToolDefinition` objects requiring no API key), and single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). Uses plain JSON Schema validated natively by `@tanstack/ai` with zero Zod dependency and zero extra runtime dependencies. `@tanstack/ai` is only needed for this import.
 
+## VoltAgent
+
+```bash
+npm install wikivectors @voltagent/core zod
+```
+
+```js
+import { Agent } from "@voltagent/core";
+import { WikiVectorsRetriever, wikivectorsToolkit } from "wikivectors/voltagent";
+
+// Always-on RAG retriever (or pass retriever.tool inside tools: [...]):
+const retriever = new WikiVectorsRetriever({ limit: 3 }); // reads WIKIVECTORS_KEY
+
+const agent = new Agent({
+  name: "wiki-researcher",
+  instructions: "Verify facts with Wikipedia and cite exact permalinks.",
+  model: "openai/gpt-4o-mini",
+  tools: [wikivectorsToolkit({ limit: 3 })], // or wikivectorsTools({ limit: 3, only: [...] })
+});
+const result = await agent.generateText("Who won the 2026 FIFA World Cup?");
+console.log(result.text);
+```
+
+Includes `WikiVectorsRetriever` / `wikivectorsRetriever()` (extends `@voltagent/core`'s `BaseRetriever`, handles both string and `BaseMessage[]` inputs, writes structured citations to `options.context.set("wikivectors.references", ...)`, and exposes a ready-to-use `.tool` property), `wikivectorsToolkit()` (a VoltAgent `Toolkit` with all five read-only Wikipedia agent tools and shared citation instructions), `wikivectorsTools()`, and single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). `@voltagent/core` and `zod` are only needed for this import.
+
 ## OpenAI, Anthropic and Gemini (zero dependencies)
 
 Not using LangChain or the Vercel AI SDK? `wikivectors/tools` gives you the same five agent tools as OpenAI Chat Completions, OpenAI Responses, Anthropic, or Google Gemini (`@google/genai` / REST) tool schemas, plus a `call()` / `callJson()` runner, with zero extra packages.
