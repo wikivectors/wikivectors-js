@@ -161,7 +161,7 @@
   },
   "overrides": {
     "@strands-agents/sdk": {
-      "openai": "^7.0.0"
+      "openai": "^6.0.0 || ^7.0.0"
     }
   }
 }
