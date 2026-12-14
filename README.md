@@ -247,6 +247,27 @@ const tools = wikivectorsTools({ limit: 3 }); // optional only: [...]
 
 Includes `wikivectorsPlugin()` (registers the `wikivectors/wikipedia` retriever and five Wikipedia tools), `wikivectorsRetriever()` (standalone retriever), `wikivectorsRetrieverRef`, and `wikivectorsTools()` (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), plus single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). Uses Genkit's `inputJsonSchema` directly with zero extra runtime dependencies. `genkit` is only needed for this import.
 
+## LiveKit Agents
+
+```bash
+npm install wikivectors @livekit/agents
+```
+
+```js
+import { voice } from "@livekit/agents";
+import { wikivectorsTools, wikivectorsToolset } from "wikivectors/livekit";
+
+const agent = new voice.Agent({
+  instructions: "Verify facts using your Wikipedia tools and cite the permalink.",
+  tools: wikivectorsTools({ limit: 3 }), // reads WIKIVECTORS_KEY; optional only: [...]
+});
+
+// Or pass tools: [wikivectorsToolset({ limit: 3 })] (a WikiVectorsToolset extending llm.Toolset)
+// to new voice.Agent(...) or new voice.AgentSession(...).
+```
+
+Includes `wikivectorsTools()`, `WikiVectorsToolset` / `wikivectorsToolset()`, and single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`) for all five Wikipedia agent tools (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`). Uses OpenAI-strict raw JSON Schema directly with zero extra runtime dependencies and maps `WikiVectorsError` to `llm.ToolError` so voice agents receive helpful error hints. `@livekit/agents` is only needed for this import.
+
 ## OpenAI, Anthropic and Gemini (zero dependencies)
 
 Not using LangChain or the Vercel AI SDK? `wikivectors/tools` gives you the same five agent tools as OpenAI Chat Completions, OpenAI Responses, Anthropic, or Google Gemini (`@google/genai` / REST) tool schemas, plus a `call()` / `callJson()` runner, with zero extra packages.

@@ -1,6 +1,6 @@
 {
   "name": "wikivectors",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "description": "Fresh English Wikipedia for AI apps: search, cited answers, pages, infobox facts, similar pages and a change feed. Zero dependencies.",
   "mcpName": "com.wikivectors/search",
   "type": "module",
@@ -49,6 +49,10 @@
     "./genkit": {
       "types": "./src/genkit.d.ts",
       "default": "./src/genkit.js"
+    },
+    "./livekit": {
+      "types": "./src/livekit.d.ts",
+      "default": "./src/livekit.js"
     }
   },
   "files": [
@@ -85,6 +89,9 @@
     "adk",
     "genkit",
     "firebase-genkit",
+    "livekit",
+    "livekit-agents",
+    "voice-ai",
     "anthropic",
     "gemini",
     "tools",
@@ -104,6 +111,7 @@
   "peerDependencies": {
     "@google/adk": ">=0.2.0",
     "@langchain/core": ">=0.3.0",
+    "@livekit/agents": ">=1.0.0",
     "@llamaindex/core": ">=0.6.0",
     "@mastra/core": ">=1.0.0",
     "@openai/agents": ">=0.1.0",
@@ -116,6 +124,9 @@
       "optional": true
     },
     "@langchain/core": {
+      "optional": true
+    },
+    "@livekit/agents": {
       "optional": true
     },
     "@llamaindex/core": {
@@ -140,6 +151,7 @@
   "devDependencies": {
     "@google/adk": "^2.6.0",
     "@langchain/core": "^1.5.1",
+    "@livekit/agents": "^1.12.0",
     "@llamaindex/core": "^0.6.22",
     "@mastra/core": "^1.89.0",
     "@openai/agents": "^0.23.2",
