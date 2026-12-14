@@ -1,6 +1,6 @@
 {
   "name": "wikivectors",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Fresh English Wikipedia for AI apps: search, cited answers, pages, infobox facts, similar pages and a change feed. Zero dependencies.",
   "mcpName": "com.wikivectors/search",
   "type": "module",
@@ -53,6 +53,10 @@
     "./livekit": {
       "types": "./src/livekit.d.ts",
       "default": "./src/livekit.js"
+    },
+    "./claude-agent-sdk": {
+      "types": "./src/claude-agent-sdk.d.ts",
+      "default": "./src/claude-agent-sdk.js"
     }
   },
   "files": [
@@ -93,6 +97,8 @@
     "livekit-agents",
     "voice-ai",
     "anthropic",
+    "claude",
+    "claude-agent-sdk",
     "gemini",
     "tools",
     "mcp-server",
@@ -109,6 +115,7 @@
   "license": "MIT",
   "author": "WikiVectors",
   "peerDependencies": {
+    "@anthropic-ai/claude-agent-sdk": ">=0.2.0",
     "@google/adk": ">=0.2.0",
     "@langchain/core": ">=0.3.0",
     "@livekit/agents": ">=1.0.0",
@@ -117,9 +124,13 @@
     "@openai/agents": ">=0.1.0",
     "@strands-agents/sdk": ">=1.0.0",
     "ai": ">=5.0.0",
-    "genkit": ">=1.0.0"
+    "genkit": ">=1.0.0",
+    "zod": ">=3.25.0 || ^4.0.0"
   },
   "peerDependenciesMeta": {
+    "@anthropic-ai/claude-agent-sdk": {
+      "optional": true
+    },
     "@google/adk": {
       "optional": true
     },
@@ -146,9 +157,13 @@
     },
     "genkit": {
       "optional": true
+    },
+    "zod": {
+      "optional": true
     }
   },
   "devDependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.346",
     "@google/adk": "^2.6.0",
     "@langchain/core": "^1.5.1",
     "@livekit/agents": "^1.12.0",

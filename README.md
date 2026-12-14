@@ -268,6 +268,32 @@ const agent = new voice.Agent({
 
 Includes `wikivectorsTools()`, `WikiVectorsToolset` / `wikivectorsToolset()`, and single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`) for all five Wikipedia agent tools (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`). Uses OpenAI-strict raw JSON Schema directly with zero extra runtime dependencies and maps `WikiVectorsError` to `llm.ToolError` so voice agents receive helpful error hints. `@livekit/agents` is only needed for this import.
 
+## Claude Agent SDK
+
+```bash
+npm install wikivectors @anthropic-ai/claude-agent-sdk
+```
+
+```js
+import { query } from "@anthropic-ai/claude-agent-sdk";
+import { wikivectorsAllowedTools, wikivectorsMcpServer } from "wikivectors/claude-agent-sdk";
+
+for await (const message of query({
+  prompt: "Who won the 2026 FIFA World Cup? Cite the Wikipedia permalink.",
+  options: {
+    systemPrompt: "Verify facts using your Wikipedia tools and cite the permalink.",
+    mcpServers: { wikivectors: wikivectorsMcpServer({ limit: 3 }) }, // reads WIKIVECTORS_KEY; optional only: [...]
+    allowedTools: wikivectorsAllowedTools(),
+  },
+})) {
+  if (message.type === "result" && message.subtype === "success") {
+    console.log(message.result);
+  }
+}
+```
+
+Includes `wikivectorsMcpServer()` (returns an in-process `McpSdkServerConfigWithInstance` with read-only MCP `ToolAnnotations`), `wikivectorsAllowedTools()` (returns `mcp__<server>__<tool>` names), `wikivectorsTools()` (five `SdkMcpToolDefinition` objects you can combine with your own `tool(...)` calls in `createSdkMcpServer()`), and single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). `@anthropic-ai/claude-agent-sdk` (and its `zod` peer dependency) are only needed for this import.
+
 ## OpenAI, Anthropic and Gemini (zero dependencies)
 
 Not using LangChain or the Vercel AI SDK? `wikivectors/tools` gives you the same five agent tools as OpenAI Chat Completions, OpenAI Responses, Anthropic, or Google Gemini (`@google/genai` / REST) tool schemas, plus a `call()` / `callJson()` runner, with zero extra packages.
