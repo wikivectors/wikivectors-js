@@ -15,7 +15,7 @@ We tested each one. Full method and data in the linked guides.
 - **Finds by meaning.** Ask in plain words; exact names still come first.
 - **Ready to cite.** Every result has the link, the page version and the license line.
 - **Never stale.** Edits on Wikipedia show up within the hour.
-- **One package, many ways in.** Plain client, zero-dependency OpenAI, Anthropic and Gemini agent tools, LangChain.js retriever and agent tools, Vercel AI SDK tools, OpenAI Agents SDK tools, Mastra tools, and an MCP server for Claude, Cursor and VS Code.
+- **One package, many ways in.** Plain client, zero-dependency OpenAI, Anthropic and Gemini agent tools, LangChain.js retriever and agent tools, LlamaIndex.TS retriever and agent tools, Vercel AI SDK tools, OpenAI Agents SDK tools, Mastra tools, AWS Strands Agents tools, and an MCP server for Claude, Cursor and VS Code.
 
 **Free:** 1,000 searches a month, no card ([get a key](https://wikivectors.com/account)). Then $2 per 1,000, no subscription. [Try it in the browser](https://wikivectors.com/#try) with no key · [Docs](https://wikivectors.com/docs)
 
@@ -177,6 +177,26 @@ const tools = wikivectorsTools({ limit: 3 }); // optional only: [...]
 ```
 
 Includes `WikiVectorsRetriever` (extends `@llamaindex/core/retriever` `BaseRetriever`) and five `FunctionTool` objects (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), plus single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). Uses JSON Schema directly with zero extra runtime dependencies. `@llamaindex/core` is only needed for this import.
+
+## AWS Strands Agents
+
+```bash
+npm install wikivectors @strands-agents/sdk
+```
+
+```js
+import { Agent } from "@strands-agents/sdk";
+import { wikivectorsTools } from "wikivectors/strands";
+
+const agent = new Agent({
+  systemPrompt: "Verify facts using your Wikipedia tools and cite the permalink.",
+  tools: wikivectorsTools({ limit: 3 }), // reads WIKIVECTORS_KEY; optional only: [...]
+});
+const result = await agent.invoke("Who won the 2026 FIFA World Cup?");
+console.log(result.toString());
+```
+
+Five Strands `FunctionTool` objects (`search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), plus single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). Uses JSON Schema directly with zero extra runtime dependencies. `@strands-agents/sdk` is only needed for this import.
 
 ## OpenAI, Anthropic and Gemini (zero dependencies)
 
