@@ -294,6 +294,30 @@ for await (const message of query({
 
 Includes `wikivectorsMcpServer()` (returns an in-process `McpSdkServerConfigWithInstance` with read-only MCP `ToolAnnotations`), `wikivectorsAllowedTools()` (returns `mcp__<server>__<tool>` names), `wikivectorsTools()` (five `SdkMcpToolDefinition` objects you can combine with your own `tool(...)` calls in `createSdkMcpServer()`), and single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). `@anthropic-ai/claude-agent-sdk` (and its `zod` peer dependency) are only needed for this import.
 
+## TanStack AI
+
+```bash
+npm install wikivectors @tanstack/ai
+```
+
+```js
+import { chat } from "@tanstack/ai";
+import { openaiText } from "@tanstack/ai-openai"; // or any TanStack AI text adapter
+import { wikivectorsTools } from "wikivectors/tanstack-ai";
+
+const result = await chat({
+  adapter: openaiText("gpt-4o-mini"),
+  threadId: "wiki-1",
+  systemPrompts: ["Verify facts using your Wikipedia tools and cite the permalink."],
+  tools: wikivectorsTools({ limit: 3 }), // reads WIKIVECTORS_KEY; optional only: [...]
+  messages: [{ role: "user", content: "Who won the 2026 FIFA World Cup?" }],
+  stream: false,
+});
+console.log(result.text);
+```
+
+Includes `wikivectorsTools()` (five replay-safe `ServerTool` objects: `search_wikipedia`, `get_wikipedia_pages`, `answer_wikipedia_question`, `check_wikipedia_claims`, `get_wikipedia_page_facts`), `wikivectorsToolDefinitions()` (isomorphic `ToolDefinition` objects requiring no API key), and single-tool builders (`searchWikipediaTool`, `getWikipediaPagesTool`, `answerWikipediaQuestionTool`, `checkWikipediaClaimsTool`, `getWikipediaPageFactsTool`). Uses plain JSON Schema validated natively by `@tanstack/ai` with zero Zod dependency and zero extra runtime dependencies. `@tanstack/ai` is only needed for this import.
+
 ## OpenAI, Anthropic and Gemini (zero dependencies)
 
 Not using LangChain or the Vercel AI SDK? `wikivectors/tools` gives you the same five agent tools as OpenAI Chat Completions, OpenAI Responses, Anthropic, or Google Gemini (`@google/genai` / REST) tool schemas, plus a `call()` / `callJson()` runner, with zero extra packages.

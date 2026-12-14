@@ -1,6 +1,6 @@
 {
   "name": "wikivectors",
-  "version": "0.21.0",
+  "version": "0.22.0",
   "description": "Fresh English Wikipedia for AI apps: search, cited answers, pages, infobox facts, similar pages and a change feed. Zero dependencies.",
   "mcpName": "com.wikivectors/search",
   "type": "module",
@@ -57,6 +57,10 @@
     "./claude-agent-sdk": {
       "types": "./src/claude-agent-sdk.d.ts",
       "default": "./src/claude-agent-sdk.js"
+    },
+    "./tanstack-ai": {
+      "types": "./src/tanstack-ai.d.ts",
+      "default": "./src/tanstack-ai.js"
     }
   },
   "files": [
@@ -99,6 +103,8 @@
     "anthropic",
     "claude",
     "claude-agent-sdk",
+    "tanstack",
+    "tanstack-ai",
     "gemini",
     "tools",
     "mcp-server",
@@ -123,6 +129,7 @@
     "@mastra/core": ">=1.0.0",
     "@openai/agents": ">=0.1.0",
     "@strands-agents/sdk": ">=1.0.0",
+    "@tanstack/ai": ">=1.0.0",
     "ai": ">=5.0.0",
     "genkit": ">=1.0.0",
     "zod": ">=3.25.0 || ^4.0.0"
@@ -152,6 +159,9 @@
     "@strands-agents/sdk": {
       "optional": true
     },
+    "@tanstack/ai": {
+      "optional": true
+    },
     "ai": {
       "optional": true
     },
@@ -171,6 +181,7 @@
     "@mastra/core": "^1.89.0",
     "@openai/agents": "^0.23.2",
     "@strands-agents/sdk": "^1.28.0",
+    "@tanstack/ai": "^1.13.1",
     "ai": "^7.0.186",
     "genkit": "^1.45.0"
   },
