@@ -28,6 +28,24 @@ npm install wikivectors
 export WIKIVECTORS_KEY=wv_live_...
 ```
 
+## One-command MCP setup & terminal search (`npx wikivectors`)
+
+Configure all installed AI coding tools (Claude Code, Claude Desktop, Cursor, VS Code, OpenAI Codex, Gemini CLI, OpenCode, GitHub Copilot CLI, LM Studio) in one command without overwriting existing servers:
+
+```bash
+npx wikivectors init                 # auto-detect tools, OAuth sign-in (/mcp/connect)
+npx wikivectors init --dry-run       # preview changes without writing files
+npx wikivectors init --keyless       # free tries (500/hr, no login)
+```
+
+Run pipe-friendly plain-text searches (up to 5 queries in parallel, zero ANSI clutter):
+
+```bash
+npx wikivectors search "who won the 2026 FIFA World Cup" -n 1
+npx wikivectors search "who invented Python" "when was Ada Lovelace born" -n 1
+npx wikivectors search -q "Tokyo" -q "Paris" --json
+```
+
 ## Search
 
 ```js

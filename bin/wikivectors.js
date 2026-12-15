@@ -1,57 +1,75 @@
 #!/usr/bin/env node
-// WikiVectors MCP server over stdio, for apps that start a local command
-// (Claude Desktop, Cursor, Cline, Windsurf, Zed...). Each JSON-RPC line from
-// stdin goes to the hosted server at https://wikivectors.com/mcp with your key,
-// and its answer goes back on stdout. No dependencies.
+// WikiVectors CLI & stdio MCP server. Zero dependencies.
 //
-//   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors
+//   npx wikivectors init                       # configure installed AI tools (OAuth MCP)
+//   npx wikivectors search "question 1" ...    # pipe-friendly search (up to 5 in parallel)
+//   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors  # stdio MCP server for apps
 //
-// With no key it still works: search_wikipedia and get_pages run as free
-// tries (500 an hour), and each answer says how to get a free key.
+// With no key, search_wikipedia and get_pages still run as free tries (500 an hour).
 import { createInterface } from "node:readline";
 import { VERSION, _netReason } from "../src/index.js";
+import { runInit } from "../src/init.js";
+import { runCliSearch } from "../src/cli-search.js";
 
-const HELP = `WikiVectors MCP server (stdio). Fresh English Wikipedia for AI apps.
+const HELP = `WikiVectors CLI and MCP server (stdio). Fresh English Wikipedia for AI apps.
 
+  npx wikivectors init
+  npx wikivectors search "who won the 2026 FIFA World Cup"
   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors
 
-Add it to your MCP app as a command: npx, args ["-y", "wikivectors"],
-env WIKIVECTORS_KEY. With no key, search and page lookup still work as
-free tries (500 an hour). Free key: https://wikivectors.com/account
+Commands:
+  init      Auto-detect installed AI tools (Claude Code, Cursor, VS Code, Codex,
+            Gemini CLI, OpenCode, Copilot CLI, Claude Desktop, LM Studio) and
+            add WikiVectors MCP non-destructively (OAuth by default).
+  search    Search current English Wikipedia from your terminal (up to 5 queries
+            in parallel; clean plain text when piped, or --json).
+  (none)    Run the stdio MCP server for apps that start a local command:
+            npx, args ["-y", "wikivectors"], env WIKIVECTORS_KEY.
+
+With no key, search and page lookup still work as free tries (500 an hour).
+Free key: https://wikivectors.com/account
 Docs: https://wikivectors.com/docs/mcp
 `;
 
-if (process.argv.includes("--help") || process.argv.includes("-h")) {
+const argv = process.argv.slice(2);
+if (argv[0] === "init") {
+  process.exit(runInit(argv.slice(1)));
+}
+if (argv[0] === "search") {
+  const code = await runCliSearch(argv.slice(1));
+  process.exit(code);
+}
+if (argv.includes("--help") || argv.includes("-h")) {
   process.stderr.write(HELP);
   process.exit(0);
 }
-if (process.argv.includes("--version")) {
+if (argv.includes("--version")) {
   process.stderr.write(VERSION + "\n");
   process.exit(0);
 }
 
-// The Python CLI is also called "wikivectors", so people type `npx wikivectors search Tokyo`.
-// This command is the MCP server and takes no words. A person at a terminal gets told so
-// and how to search there; an app (stdin piped) gets a note on stderr and is still served.
+// The Python CLI is also called "wikivectors" (with answer/page/facts/tables).
+// With unknown command words: a person at a terminal gets told how to run it;
+// an app (stdin piped) gets a note on stderr and is still served over stdio MCP.
 const atTerminal = Boolean(process.stdin.isTTY) || process.env.WIKIVECTORS_ASSUME_TTY === "1";
-const words = process.argv.slice(2).filter((a) => !a.startsWith("-"));
+const words = argv.filter((a) => !a.startsWith("-"));
 if (words.length) {
-  const CLI = ["search", "answer", "page", "facts", "tables"];
+  const CLI = ["answer", "page", "facts", "tables"];
   const cmd = CLI.includes(words[0]) ? words[0] : "search";
   const rest = CLI.includes(words[0]) ? words.slice(1) : words;
   const q = rest.join(" ").replace(/"/g, "") || "Tokyo";
   const tip =
-    "npx wikivectors is the WikiVectors MCP server for apps (Claude Desktop, Cursor...); it takes no command words.\n" +
-    "To use WikiVectors from a terminal:\n" +
+    "npx wikivectors runs the WikiVectors MCP server (no words), `npx wikivectors init`, or `npx wikivectors search`.\n" +
+    "For answer/page/facts/tables from a terminal:\n" +
     `  pip install wikivectors && wikivectors ${cmd} "${q}"\n` +
-    "Set up the MCP server in an app: npx wikivectors --help or https://wikivectors.com/docs/mcp\n";
+    "Set up MCP in your tools: npx wikivectors init (or npx wikivectors --help)\n";
   if (atTerminal) {
     process.stderr.write(tip);
     process.exit(2);
   }
   process.stderr.write(`wikivectors MCP server: ignored the words "${words.join(" ")}" (it takes none). Serving MCP on stdin.\n`);
 } else if (atTerminal) {
-  process.stderr.write("WikiVectors MCP server: waiting for an MCP app on stdin (Ctrl+C to quit). Setup: npx wikivectors --help\n");
+  process.stderr.write("WikiVectors MCP server: waiting for an MCP app on stdin (Ctrl+C to quit). Setup: npx wikivectors init or npx wikivectors --help\n");
 }
 
 // Clean the slips of pasting a key into an app's settings: quotes kept from

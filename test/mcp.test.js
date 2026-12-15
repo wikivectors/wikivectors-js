@@ -173,13 +173,13 @@ function runArgs(args, env = {}, input = null) {
   });
 }
 
-test("a command word in a terminal says this is the MCP server and how to search instead", async () => {
-  const r = await runArgs(["search", "Tokyo"], { WIKIVECTORS_ASSUME_TTY: "1" });
+test("an unsupported command word in a terminal explains the CLI and MCP options", async () => {
+  const r = await runArgs(["facts", "Tokyo"], { WIKIVECTORS_ASSUME_TTY: "1" });
   assert.equal(r.code, 2);
   assert.equal(r.out, "");
   assert.match(r.err, /MCP server/);
   assert.match(r.err, /pip install wikivectors/);
-  assert.match(r.err, /wikivectors search "Tokyo"/);
+  assert.match(r.err, /wikivectors facts "Tokyo"/);
   assert.match(r.err, /--help/);
 });
 
