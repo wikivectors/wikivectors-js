@@ -99,24 +99,48 @@ const netWhy = (e) => {
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");
 const fail = (id, code, message) => send({ jsonrpc: "2.0", id, error: { code, message } });
 
-async function forward(line) {
-  let msg;
-  try { msg = JSON.parse(line); } catch { return fail(null, -32700, "Expected one JSON-RPC 2.0 message per line."); }
+let protocolVersion = "";
+let initPending = Promise.resolve();
+
+function metaProto(msg) {
+  const v = msg && msg.params && msg.params._meta && msg.params._meta["io.modelcontextprotocol/protocolVersion"];
+  return typeof v === "string" ? v.trim() : "";
+}
+
+async function forward(line, parsed) {
+  let msg = parsed;
+  if (!msg) {
+    try { msg = JSON.parse(line); } catch { return fail(null, -32700, "Expected one JSON-RPC 2.0 message per line."); }
+  }
   const id = msg && msg.id !== undefined ? msg.id : null;
+  if (msg.method !== "initialize" && msg.method !== "server/discover") {
+    await initPending;
+  }
   try {
-    const headers = { "Content-Type": "application/json", Accept: "application/json", "User-Agent": `wikivectors-mcp/${VERSION}` };
+    const headers = {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+      "User-Agent": `wikivectors-mcp/${VERSION}`,
+    };
+    const proto = metaProto(msg) || (msg.method !== "initialize" ? protocolVersion : "");
+    if (proto) headers["MCP-Protocol-Version"] = proto;
     if (key) headers.Authorization = `Bearer ${key}`;
     else headers["X-WikiVectors-Keyless"] = "1"; // free tries: search and pages, try box cap
     const res = await fetch(url, { method: "POST", headers, body: line, signal: AbortSignal.timeout(120000) });
     const text = await res.text();
-    if (msg.id === undefined) return; // a notification: nothing to answer
     let body;
     try { body = JSON.parse(text); } catch { body = undefined; }
+    if (msg.method === "initialize" && res.ok) {
+      const hdrProto = (res.headers.get("mcp-protocol-version") || "").trim();
+      const bodyProto = body && body.result && typeof body.result.protocolVersion === "string" ? body.result.protocolVersion.trim() : "";
+      if (hdrProto || bodyProto) protocolVersion = hdrProto || bodyProto;
+    }
+    if (msg.id === undefined) return; // a notification: nothing to answer
     if (res.status === 401) {
       const why = body && body.error && typeof body.error.message === "string" ? body.error.message : "";
       return send({ jsonrpc: "2.0", id, result: { isError: true, content: [{ type: "text", text: badKey(why) }] } });
     }
-    if (res.ok && body && body.jsonrpc) return send(body);
+    if (body && body.jsonrpc === "2.0" && (body.result !== undefined || body.error !== undefined)) return send(body);
     const why = (body && body.error && body.error.message) || text.slice(0, 200) || res.statusText;
     fail(id, -32603, `WikiVectors answered ${res.status}: ${why}`);
   } catch (e) {
@@ -128,7 +152,10 @@ const pending = new Set();
 createInterface({ input: process.stdin, terminal: false })
   .on("line", (line) => {
     if (!line.trim()) return;
-    const p = forward(line).finally(() => pending.delete(p));
+    let parsed;
+    try { parsed = JSON.parse(line); } catch { parsed = undefined; }
+    const p = forward(line, parsed).finally(() => pending.delete(p));
+    if (parsed && parsed.method === "initialize") initPending = p.catch(() => {});
     pending.add(p);
   })
   .on("close", async () => {

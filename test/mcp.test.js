@@ -16,9 +16,27 @@ before(async () => {
     req.on("data", (c) => (raw += c));
     req.on("end", () => {
       const msg = JSON.parse(raw);
-      seen.push({ path: req.url, auth: req.headers.authorization, ua: req.headers["user-agent"], keyless: req.headers["x-wikivectors-keyless"], msg });
-      const reply = (s, b) => { res.writeHead(s, { "Content-Type": "application/json" }); res.end(JSON.stringify(b)); };
+      seen.push({
+        path: req.url,
+        auth: req.headers.authorization,
+        ua: req.headers["user-agent"],
+        keyless: req.headers["x-wikivectors-keyless"],
+        accept: req.headers.accept,
+        proto: req.headers["mcp-protocol-version"],
+        msg,
+      });
+      const reply = (s, b, extra = {}) => { res.writeHead(s, { "Content-Type": "application/json", ...extra }); res.end(JSON.stringify(b)); };
       if (msg.id === undefined) { res.writeHead(202); return res.end(); }
+      if (msg.method === "initialize" && msg.params && msg.params.protocolVersion === "2026-07-28") {
+        // Delay slightly to prove pipelined post-init requests wait for negotiation.
+        return setTimeout(() => reply(200, { jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2026-07-28", resultType: "complete" } }, { "MCP-Protocol-Version": "2026-07-28" }), 30);
+      }
+      if (msg.method === "server/discover") {
+        return reply(200, { jsonrpc: "2.0", id: msg.id, result: { supportedVersions: ["2026-07-28", "2025-11-25"] } });
+      }
+      if (msg.params && msg.params._meta && msg.params._meta["io.modelcontextprotocol/protocolVersion"] === "2099-01-01") {
+        return reply(400, { jsonrpc: "2.0", id: msg.id, error: { code: -32022, message: "Unsupported protocol version" } });
+      }
       if (msg.method === "tools/call" && !req.headers.authorization && req.headers["x-wikivectors-keyless"] === "1")
         return reply(200, { jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: "Aurora (No key: free tries, 500 an hour. get_key)" }], isError: false } });
       if (msg.method === "tools/call" && !req.headers.authorization)
@@ -204,4 +222,32 @@ test("inside an app with no words, stderr stays empty", async () => {
     JSON.stringify({ jsonrpc: "2.0", id: 8, method: "tools/list" }));
   assert.equal(r.err, "");
   assert.equal(JSON.parse(r.out.trim()).id, 8);
+});
+
+test("tracks negotiated MCP 2026-07-28 protocolVersion across pipelined calls and sends Streamable HTTP Accept", async () => {
+  seen = [];
+  const r = await run([
+    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2026-07-28" } }),
+    JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+    JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } }),
+  ], 2, { WIKIVECTORS_KEY: "wv_live_test" });
+  assert.equal(r.code, 0);
+  assert.equal(seen.length, 3);
+  assert.match(seen[0].accept, /application\/json/);
+  assert.match(seen[0].accept, /text\/event-stream/);
+  assert.equal(seen[1].proto, "2026-07-28", "notifications/initialized must carry negotiated MCP-Protocol-Version");
+  assert.equal(seen[2].proto, "2026-07-28", "tools/call must wait for initialize and carry MCP-Protocol-Version");
+});
+
+test("supports server/discover and preserves JSON-RPC error codes like -32022 on HTTP 400", async () => {
+  seen = [];
+  const r = await run([
+    JSON.stringify({ jsonrpc: "2.0", id: 1, method: "server/discover", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28" } } }),
+    JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: { "io.modelcontextprotocol/protocolVersion": "2099-01-01" } } }),
+  ], 2, { WIKIVECTORS_KEY: "wv_live_test" });
+  assert.equal(r.code, 0);
+  const byId = Object.fromEntries(r.got.map((m) => [m.id, m]));
+  assert.deepEqual(byId[1].result.supportedVersions, ["2026-07-28", "2025-11-25"]);
+  assert.equal(seen[0].proto, "2026-07-28");
+  assert.equal(byId[2].error.code, -32022, "must preserve server JSON-RPC error code on HTTP 400");
 });
