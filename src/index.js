@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.26.0";
+export const VERSION = "0.27.0";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 // Errors where the API did not run the call, so trying again is safe and free.
@@ -34,7 +34,18 @@ export class WikiVectorsError extends Error {
   }
 }
 
-const envKey = () => (typeof process !== "undefined" && process.env ? process.env.WIKIVECTORS_KEY : undefined) || "";
+export function _cleanApiKey(raw) {
+  let s = typeof raw === "string" ? raw.trim() : "";
+  if (s.length >= 2 && (s[0] === '"' || s[0] === "'") && s.at(-1) === s[0]) s = s.slice(1, -1).trim();
+  if (/^bearer\s+/i.test(s)) s = s.replace(/^bearer\s+/i, "").trim();
+  if (s.length >= 2 && (s[0] === '"' || s[0] === "'") && s.at(-1) === s[0]) s = s.slice(1, -1).trim();
+  return s;
+}
+
+export function _envKey(env = typeof process !== "undefined" && process.env ? process.env : undefined) {
+  if (!env) return "";
+  return _cleanApiKey(env.WIKIVECTORS_KEY) || _cleanApiKey(env.WIKIVECTORS_API_KEY);
+}
 
 /**
  * One client per key. Every method returns the API's JSON. When we are busy (rate_limited,
@@ -45,8 +56,8 @@ export class WikiVectors {
   constructor(opts = {}) {
     checkOpts("WikiVectors", opts, ["apiKey", "baseUrl", "timeout", "maxRetries", "sleep"]);
     const { apiKey, baseUrl = DEFAULT_BASE_URL, timeout = 30000, maxRetries = 2, sleep } = opts;
-    this.apiKey = apiKey || envKey();
-    if (!this.apiKey) throw new Error("Pass apiKey or set WIKIVECTORS_KEY. Get a free key at https://wikivectors.com/account");
+    this.apiKey = _cleanApiKey(apiKey) || _envKey();
+    if (!this.apiKey) throw new Error("Pass apiKey or set WIKIVECTORS_KEY (or WIKIVECTORS_API_KEY). Get a free key at https://wikivectors.com/account");
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     this.timeout = timeout;
     this.maxRetries = maxRetries;

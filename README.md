@@ -25,7 +25,7 @@ Zero dependencies. Works in Node 18+, Deno, Bun, edge runtimes and browsers (it 
 
 ```bash
 npm install wikivectors
-export WIKIVECTORS_KEY=wv_live_...
+export WIKIVECTORS_KEY=wv_live_...  # WIKIVECTORS_API_KEY is also accepted
 ```
 
 ## One-command MCP setup & terminal search (`npx wikivectors`)

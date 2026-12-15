@@ -1,7 +1,7 @@
 // Pipe-friendly CLI search (`npx wikivectors search "q1" ["q2" ...]`).
 // Runs up to 5 queries in parallel, works with WIKIVECTORS_KEY or keyless free tries,
 // and prints clean plain text with zero ANSI escapes or box-drawing clutter.
-import { DEFAULT_BASE_URL, VERSION, WikiVectors, WikiVectorsError, _netReason } from "./index.js";
+import { DEFAULT_BASE_URL, VERSION, WikiVectors, WikiVectorsError, _cleanApiKey, _envKey, _netReason } from "./index.js";
 
 const MAX_QUERIES = 5;
 const GET_KEY = "Get a free key (1,000 searches a month) at https://wikivectors.com/account, then set WIKIVECTORS_KEY.";
@@ -148,7 +148,7 @@ export async function runCliSearch(argv, { env = process.env, stdout = process.s
     return 2;
   }
 
-  const key = opts.key || (env.WIKIVECTORS_KEY || "").trim();
+  const key = _cleanApiKey(opts.key) || _envKey(env);
   const base = (env.WIKIVECTORS_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
   const searchOpts = {};
   if (opts.limit !== undefined) searchOpts.limit = opts.limit;

@@ -7,7 +7,7 @@
 //
 // With no key, search_wikipedia and get_pages still run as free tries (500 an hour).
 import { createInterface } from "node:readline";
-import { VERSION, _netReason } from "../src/index.js";
+import { VERSION, _cleanApiKey, _netReason } from "../src/index.js";
 import { runInit } from "../src/init.js";
 import { runCliSearch } from "../src/cli-search.js";
 
@@ -75,21 +75,20 @@ if (words.length) {
 
 // Clean the slips of pasting a key into an app's settings: quotes kept from
 // a .env or JSON file, and "Bearer " (we add our own).
-const unquote = (v) => {
-  v = v.trim();
-  return v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.at(-1) === v[0] ? v.slice(1, -1).trim() : v;
-};
-const key = unquote(unquote(process.env.WIKIVECTORS_KEY || "").replace(/^bearer\s+/i, ""));
+const primaryKey = _cleanApiKey(process.env.WIKIVECTORS_KEY);
+const aliasKey = primaryKey ? "" : _cleanApiKey(process.env.WIKIVECTORS_API_KEY);
+const key = primaryKey || aliasKey;
+const keyEnv = primaryKey ? "WIKIVECTORS_KEY" : "WIKIVECTORS_API_KEY";
 const url = (process.env.WIKIVECTORS_BASE_URL || "https://wikivectors.com").replace(/\/+$/, "") + "/mcp";
 // A 401 only comes back when a key was sent (no key = free tries), so the
-// key in WIKIVECTORS_KEY is the problem. Never echo the key itself.
+// key in WIKIVECTORS_KEY / WIKIVECTORS_API_KEY is the problem. Never echo the key itself.
 // Keep the server's reason but drop its own "make a key at ..." line: ours says it.
 const cleanWhy = (why) => (why || "").replace(/\s*Check or make a key at \S+/i, "").trim();
 const badKey = (raw, why = cleanWhy(raw)) =>
-  "The key in WIKIVECTORS_KEY was not accepted" + (why ? ": " + why.replace(/[.!]?$/, ".") : ".") +
+  `The key in ${keyEnv} was not accepted` + (why ? ": " + why.replace(/[.!]?$/, ".") : ".") +
   (key.startsWith("wv_live_") ? "" : " It does not start with wv_live_, so it may be another service's key.") +
   " Copy your key again from https://wikivectors.com/account (free key, 1,000 searches a month) into this MCP server's env in your app's settings," +
-  " or call the get_key tool with your email to get one by email. Remove WIKIVECTORS_KEY to use free tries (search and page lookup, 500 an hour).";
+  ` or call the get_key tool with your email to get one by email. Remove ${keyEnv} to use free tries (search and page lookup, 500 an hour).`;
 
 const netWhy = (e) => {
   if (e && (e.name === "TimeoutError" || e.name === "AbortError")) return "no answer in 120 seconds. Try again in a minute.";

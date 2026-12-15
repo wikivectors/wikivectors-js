@@ -117,3 +117,16 @@ test("more than 5 queries is refused cleanly with exit 2", async () => {
   assert.equal(calls.length, 0);
   assert.match(r.err, /at most 5 queries/i);
 });
+
+test("cli search reads WIKIVECTORS_API_KEY fallback, prefers WIKIVECTORS_KEY, and trims quotes/Bearer", async () => {
+  calls = [];
+  let r = await runSearch(["Ada Lovelace", "-n", "1"], { WIKIVECTORS_API_KEY: ' "Bearer wv_live_alias" ' });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].path, "/v1/search");
+  assert.equal(calls[0].auth, "Bearer wv_live_alias");
+
+  calls = [];
+  r = await runSearch(["Ada Lovelace"], { WIKIVECTORS_KEY: "wv_live_primary", WIKIVECTORS_API_KEY: "wv_live_alias" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].auth, "Bearer wv_live_primary");
+});

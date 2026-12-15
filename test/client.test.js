@@ -74,11 +74,40 @@ const last = () => calls[calls.length - 1];
 
 test("needs a key", () => {
   const old = process.env.WIKIVECTORS_KEY;
+  const oldApi = process.env.WIKIVECTORS_API_KEY;
   delete process.env.WIKIVECTORS_KEY;
-  assert.throws(() => new WikiVectors(), /WIKIVECTORS_KEY/);
-  process.env.WIKIVECTORS_KEY = "wv_live_env";
-  assert.equal(new WikiVectors().apiKey, "wv_live_env");
-  if (old === undefined) delete process.env.WIKIVECTORS_KEY; else process.env.WIKIVECTORS_KEY = old;
+  delete process.env.WIKIVECTORS_API_KEY;
+  try {
+    assert.throws(() => new WikiVectors(), /WIKIVECTORS_KEY/);
+    process.env.WIKIVECTORS_KEY = "wv_live_env";
+    assert.equal(new WikiVectors().apiKey, "wv_live_env");
+
+    // Fallback to WIKIVECTORS_API_KEY when WIKIVECTORS_KEY is unset or blank.
+    delete process.env.WIKIVECTORS_KEY;
+    process.env.WIKIVECTORS_API_KEY = "wv_live_api_env";
+    assert.equal(new WikiVectors().apiKey, "wv_live_api_env");
+
+    process.env.WIKIVECTORS_KEY = "   ";
+    assert.equal(new WikiVectors().apiKey, "wv_live_api_env");
+
+    // WIKIVECTORS_KEY takes precedence over WIKIVECTORS_API_KEY.
+    process.env.WIKIVECTORS_KEY = "wv_live_primary";
+    assert.equal(new WikiVectors().apiKey, "wv_live_primary");
+
+    // Explicit apiKey takes precedence over both env vars.
+    assert.equal(new WikiVectors({ apiKey: "wv_live_explicit" }).apiKey, "wv_live_explicit");
+
+    // Surrounding quotes and leading Bearer prefix are trimmed cleanly.
+    for (const raw of ['"wv_live_q"', "'wv_live_q'", "Bearer wv_live_q", ' bearer "wv_live_q"\n']) {
+      assert.equal(new WikiVectors({ apiKey: raw }).apiKey, "wv_live_q");
+      delete process.env.WIKIVECTORS_KEY;
+      process.env.WIKIVECTORS_API_KEY = raw;
+      assert.equal(new WikiVectors().apiKey, "wv_live_q");
+    }
+  } finally {
+    if (old === undefined) delete process.env.WIKIVECTORS_KEY; else process.env.WIKIVECTORS_KEY = old;
+    if (oldApi === undefined) delete process.env.WIKIVECTORS_API_KEY; else process.env.WIKIVECTORS_API_KEY = oldApi;
+  }
 });
 
 test("search sends key, UA, body and returns results", async () => {

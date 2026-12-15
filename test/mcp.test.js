@@ -251,3 +251,27 @@ test("supports server/discover and preserves JSON-RPC error codes like -32022 on
   assert.equal(seen[0].proto, "2026-07-28");
   assert.equal(byId[2].error.code, -32022, "must preserve server JSON-RPC error code on HTTP 400");
 });
+
+test("mcp launcher reads WIKIVECTORS_API_KEY fallback, prefers WIKIVECTORS_KEY, and names the used env var on 401", async () => {
+  seen = [];
+  let r = await run([JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } })], 1, {
+    WIKIVECTORS_API_KEY: ' "Bearer wv_live_alias" ',
+  });
+  assert.deepEqual(r.got[0].result, { echo: "tools/call" });
+  assert.equal(seen[0].auth, "Bearer wv_live_alias");
+  assert.equal(seen[0].keyless, undefined);
+
+  seen = [];
+  r = await run([JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } })], 1, {
+    WIKIVECTORS_KEY: "wv_live_primary",
+    WIKIVECTORS_API_KEY: "wv_live_alias",
+  });
+  assert.equal(seen[0].auth, "Bearer wv_live_primary");
+
+  r = await run([JSON.stringify({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "search_wikipedia", arguments: { query: "x" } } })], 1, {
+    WIKIVECTORS_API_KEY: "wv_live_bad",
+  });
+  assert.equal(r.got[0].result.isError, true);
+  assert.match(r.got[0].result.content[0].text, /key in WIKIVECTORS_API_KEY was not accepted/);
+  assert.match(r.got[0].result.content[0].text, /Remove WIKIVECTORS_API_KEY/);
+});
