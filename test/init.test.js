@@ -40,6 +40,9 @@ function runInit(args, sandbox, extraEnv = {}) {
         XDG_CONFIG_HOME: path.join(sandbox.home, ".config"),
         CODEX_HOME: path.join(sandbox.home, ".codex"),
         COPILOT_HOME: path.join(sandbox.home, ".copilot"),
+        PI_CODING_AGENT_DIR: path.join(sandbox.home, ".pi", "agent"),
+        OPENCLAW_STATE_DIR: path.join(sandbox.home, ".openclaw"),
+        HERMES_HOME: path.join(sandbox.home, ".hermes"),
         ...extraEnv,
       },
     });
@@ -198,6 +201,247 @@ test("init rejects unknown client names with exit 2", async () => {
     assert.equal(r.code, 2);
     assert.match(r.err, /unknown client/i);
     assert.match(r.err, /cursor/);
+    assert.match(r.err, /openclaw/);
+    assert.match(r.err, /hermes/);
+    assert.match(r.err, /pi/);
+    assert.match(r.err, /windsurf/);
+    assert.match(r.err, /kiro/);
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test("init auto-detects and merges Pi, OpenClaw, Hermes, Windsurf, and Kiro non-destructively", async () => {
+  const sb = mkSandbox();
+  try {
+    // Pi Coding Agent
+    fs.mkdirSync(path.join(sb.home, ".pi", "agent"), { recursive: true });
+    fs.writeFileSync(
+      path.join(sb.home, ".pi", "agent", "mcp.json"),
+      JSON.stringify({
+        $schema: "https://pi.dev/schemas/mcp.schema.json",
+        mcpServers: { other: { url: "https://other.example/mcp" } },
+      }, null, 2)
+    );
+
+    // OpenClaw (nested mcp.servers inside openclaw.json)
+    fs.mkdirSync(path.join(sb.home, ".openclaw"), { recursive: true });
+    fs.writeFileSync(
+      path.join(sb.home, ".openclaw", "openclaw.json"),
+      JSON.stringify({
+        gateway: { mode: "local" },
+        mcp: {
+          servers: {
+            docs: { url: "https://docs.example/mcp", transport: "streamable-http", enabled: true },
+          },
+        },
+      }, null, 2)
+    );
+
+    // Hermes Agent (config.yaml with existing mcp_servers and trailing top-level section)
+    fs.mkdirSync(path.join(sb.home, ".hermes"), { recursive: true });
+    fs.writeFileSync(
+      path.join(sb.home, ".hermes", "config.yaml"),
+      [
+        "# Hermes config",
+        "model: claude-sonnet",
+        "mcp_servers:",
+        "  existing_tool:",
+        '    url: "https://existing.example/mcp"',
+        "terminal:",
+        "  backend: local",
+        "",
+      ].join("\n")
+    );
+
+    // Windsurf
+    fs.mkdirSync(path.join(sb.home, ".codeium", "windsurf"), { recursive: true });
+    fs.writeFileSync(
+      path.join(sb.home, ".codeium", "windsurf", "mcp_config.json"),
+      JSON.stringify({ mcpServers: { keep: { serverUrl: "https://keep.example/mcp" } } }, null, 2)
+    );
+
+    // Kiro
+    fs.mkdirSync(path.join(sb.home, ".kiro", "settings"), { recursive: true });
+    fs.writeFileSync(
+      path.join(sb.home, ".kiro", "settings", "mcp.json"),
+      JSON.stringify({ mcpServers: { keep: { url: "https://keep.example/mcp" } } }, null, 2)
+    );
+
+    const r = await runInit(["--json"], sb);
+    assert.equal(r.code, 0, r.err);
+    const report = JSON.parse(r.out);
+    const byId = Object.fromEntries(report.results.map((x) => [x.client, x]));
+    for (const id of ["pi", "openclaw", "hermes", "windsurf", "kiro"]) {
+      assert.equal(byId[id]?.status, "configured", `${id} should be configured`);
+    }
+
+    // Pi preserves $schema & sibling server, adds OAuth /mcp/connect
+    const piCfg = JSON.parse(fs.readFileSync(path.join(sb.home, ".pi", "agent", "mcp.json"), "utf8"));
+    assert.equal(piCfg.$schema, "https://pi.dev/schemas/mcp.schema.json");
+    assert.deepEqual(piCfg.mcpServers.other, { url: "https://other.example/mcp" });
+    assert.equal(piCfg.mcpServers.wikivectors.url, "https://wikivectors.com/mcp/connect");
+    assert.equal(typeof piCfg.mcpServers.wikivectors.description, "string");
+
+    // OpenClaw preserves gateway & sibling server under mcp.servers
+    const clawCfg = JSON.parse(fs.readFileSync(path.join(sb.home, ".openclaw", "openclaw.json"), "utf8"));
+    assert.deepEqual(clawCfg.gateway, { mode: "local" });
+    assert.deepEqual(clawCfg.mcp.servers.docs, {
+      url: "https://docs.example/mcp",
+      transport: "streamable-http",
+      enabled: true,
+    });
+    assert.deepEqual(clawCfg.mcp.servers.wikivectors, {
+      url: "https://wikivectors.com/mcp/connect",
+      transport: "streamable-http",
+      auth: "oauth",
+      enabled: true,
+    });
+
+    // Hermes preserves comment, model, existing_tool, and trailing terminal block
+    const hermesYaml = fs.readFileSync(path.join(sb.home, ".hermes", "config.yaml"), "utf8");
+    assert.match(hermesYaml, /# Hermes config/);
+    assert.match(hermesYaml, /model: claude-sonnet/);
+    assert.match(hermesYaml, /  existing_tool:\n    url: "https:\/\/existing\.example\/mcp"/);
+    assert.match(hermesYaml, /  wikivectors:\n    url: "https:\/\/wikivectors\.com\/mcp\/connect"\n    auth: "oauth"/);
+    assert.match(hermesYaml, /\nterminal:\n  backend: local/);
+
+    // Windsurf uses serverUrl and preserves sibling
+    const wsCfg = JSON.parse(fs.readFileSync(path.join(sb.home, ".codeium", "windsurf", "mcp_config.json"), "utf8"));
+    assert.deepEqual(wsCfg.mcpServers.keep, { serverUrl: "https://keep.example/mcp" });
+    assert.deepEqual(wsCfg.mcpServers.wikivectors, { serverUrl: "https://wikivectors.com/mcp/connect" });
+
+    // Kiro uses url and preserves sibling
+    const kiroCfg = JSON.parse(fs.readFileSync(path.join(sb.home, ".kiro", "settings", "mcp.json"), "utf8"));
+    assert.deepEqual(kiroCfg.mcpServers.keep, { url: "https://keep.example/mcp" });
+    assert.deepEqual(kiroCfg.mcpServers.wikivectors, { url: "https://wikivectors.com/mcp/connect" });
+
+    // Re-running without --force skips all 5 cleanly
+    const r2 = await runInit(["--json"], sb);
+    assert.equal(r2.code, 0, r2.err);
+    const report2 = JSON.parse(r2.out);
+    for (const item of report2.results) {
+      assert.equal(item.status, "skipped", `${item.client} should be skipped`);
+    }
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test("init --key and --workspace work for pi, openclaw, hermes, windsurf, kiro without echoing key", async () => {
+  const sb = mkSandbox();
+  try {
+    const secret = "wv_live_secret_5clients_42";
+    const r = await runInit(
+      ["--client", "pi,openclaw,hermes,windsurf,kiro", "--key", secret, "--workspace"],
+      sb
+    );
+    assert.equal(r.code, 0, r.err);
+    assert.equal(r.out.includes(secret), false, "stdout must never echo raw API key");
+    assert.equal(r.err.includes(secret), false, "stderr must never echo raw API key");
+
+    // Workspace paths for Pi (.pi/mcp.json) and Kiro (.kiro/settings/mcp.json)
+    const piCfg = JSON.parse(fs.readFileSync(path.join(sb.cwd, ".pi", "mcp.json"), "utf8"));
+    assert.equal(piCfg.mcpServers.wikivectors.url, "https://wikivectors.com/mcp");
+    assert.deepEqual(piCfg.mcpServers.wikivectors.headers, { Authorization: `Bearer ${secret}` });
+
+    const kiroCfg = JSON.parse(fs.readFileSync(path.join(sb.cwd, ".kiro", "settings", "mcp.json"), "utf8"));
+    assert.deepEqual(kiroCfg.mcpServers.wikivectors, {
+      url: "https://wikivectors.com/mcp",
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+
+    const clawCfg = JSON.parse(fs.readFileSync(path.join(sb.home, ".openclaw", "openclaw.json"), "utf8"));
+    assert.deepEqual(clawCfg.mcp.servers.wikivectors, {
+      url: "https://wikivectors.com/mcp",
+      transport: "streamable-http",
+      headers: { Authorization: `Bearer ${secret}` },
+      enabled: true,
+    });
+
+    const hermesYaml = fs.readFileSync(path.join(sb.home, ".hermes", "config.yaml"), "utf8");
+    assert.match(hermesYaml, /^mcp_servers:\n  wikivectors:\n    url: "https:\/\/wikivectors\.com\/mcp"\n    headers:\n      Authorization: "Bearer wv_live_secret_5clients_42"\n$/);
+
+    const wsCfg = JSON.parse(fs.readFileSync(path.join(sb.home, ".codeium", "windsurf", "mcp_config.json"), "utf8"));
+    assert.deepEqual(wsCfg.mcpServers.wikivectors, {
+      serverUrl: "https://wikivectors.com/mcp",
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test("init --keyless --force replaces Hermes wikivectors entry cleanly across YAML edge cases", async () => {
+  const sb = mkSandbox();
+  try {
+    // Case 1: empty inline mcp_servers: {}
+    fs.mkdirSync(path.join(sb.home, ".hermes"), { recursive: true });
+    const cfgPath = path.join(sb.home, ".hermes", "config.yaml");
+    fs.writeFileSync(cfgPath, "model: gpt-5\nmcp_servers: {}\nterminal:\n  backend: local\n");
+
+    const r1 = await runInit(["--client", "hermes,pi,openclaw,windsurf,kiro", "--keyless"], sb);
+    assert.equal(r1.code, 0, r1.err);
+
+    const yaml1 = fs.readFileSync(cfgPath, "utf8");
+    assert.match(yaml1, /model: gpt-5\nmcp_servers:\n  wikivectors:\n    url: "https:\/\/wikivectors\.com\/mcp"\n    headers:\n      X-WikiVectors-Keyless: "1"\nterminal:\n  backend: local\n/);
+
+    // Pi & OpenClaw keyless use X-WikiVectors-Keyless header; Windsurf & Kiro use stdio npx
+    const piCfg = JSON.parse(fs.readFileSync(path.join(sb.home, ".pi", "agent", "mcp.json"), "utf8"));
+    assert.deepEqual(piCfg.mcpServers.wikivectors.headers, { "X-WikiVectors-Keyless": "1" });
+    const clawCfg = JSON.parse(fs.readFileSync(path.join(sb.home, ".openclaw", "openclaw.json"), "utf8"));
+    assert.deepEqual(clawCfg.mcp.servers.wikivectors, {
+      url: "https://wikivectors.com/mcp",
+      transport: "streamable-http",
+      headers: { "X-WikiVectors-Keyless": "1" },
+      enabled: true,
+    });
+    const wsCfg = JSON.parse(fs.readFileSync(path.join(sb.home, ".codeium", "windsurf", "mcp_config.json"), "utf8"));
+    assert.deepEqual(wsCfg.mcpServers.wikivectors, { command: "npx", args: ["-y", "wikivectors"] });
+    const kiroCfg = JSON.parse(fs.readFileSync(path.join(sb.home, ".kiro", "settings", "mcp.json"), "utf8"));
+    assert.deepEqual(kiroCfg.mcpServers.wikivectors, { command: "npx", args: ["-y", "wikivectors"] });
+
+    // Case 2: --force replaces wikivectors between two sibling servers without disturbing either
+    fs.writeFileSync(
+      cfgPath,
+      [
+        "mcp_servers:",
+        "  alpha:",
+        '    url: "https://alpha.example/mcp"',
+        "  wikivectors:",
+        '    url: "https://old.example/mcp"',
+        "    headers:",
+        '      Authorization: "Bearer old"',
+        "  zeta:",
+        '    command: "npx"',
+        "other_section:",
+        "  enabled: true",
+        "",
+      ].join("\n")
+    );
+    const r2 = await runInit(["--client", "hermes", "--force"], sb);
+    assert.equal(r2.code, 0, r2.err);
+    const yaml2 = fs.readFileSync(cfgPath, "utf8");
+    assert.match(yaml2, /  alpha:\n    url: "https:\/\/alpha\.example\/mcp"/);
+    assert.match(yaml2, /  wikivectors:\n    url: "https:\/\/wikivectors\.com\/mcp\/connect"\n    auth: "oauth"/);
+    assert.match(yaml2, /  zeta:\n    command: "npx"/);
+    assert.match(yaml2, /\nother_section:\n  enabled: true/);
+    assert.equal(yaml2.includes("https://old.example/mcp"), false);
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test("init respects OPENCLAW_CONFIG_PATH and fails safely on invalid openclaw.json", async () => {
+  const sb = mkSandbox();
+  try {
+    const customPath = path.join(sb.base, "custom-openclaw.json");
+    fs.writeFileSync(customPath, "{ not valid json");
+    const r = await runInit(["--client", "openclaw", "--json"], sb, { OPENCLAW_CONFIG_PATH: customPath });
+    assert.equal(r.code, 1);
+    const report = JSON.parse(r.out);
+    assert.equal(report.results[0].status, "error");
+    assert.equal(fs.readFileSync(customPath, "utf8"), "{ not valid json");
   } finally {
     sb.cleanup();
   }

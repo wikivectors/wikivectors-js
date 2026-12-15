@@ -13,11 +13,13 @@ const INIT_HELP = `Set up WikiVectors MCP in your installed AI tools in one comm
 Options:
   --client <list>   Only configure specific tools (comma-separated or repeated):
                     claude-code, claude-desktop, cursor, vscode, codex,
-                    gemini-cli, opencode, copilot-cli, lm-studio
+                    gemini-cli, opencode, pi, copilot-cli, openclaw,
+                    hermes, windsurf, kiro, lm-studio
   --key <key>       Use an API key (default: one-click OAuth at /mcp/connect)
   --keyless         Use keyless free tries (search and pages, 500/hour, no login)
-  --workspace       Write workspace-local config for VS Code (.vscode/mcp.json)
-                    and OpenCode (opencode.json)
+  --workspace       Write workspace-local config for VS Code (.vscode/mcp.json),
+                    OpenCode (opencode.json), Pi (.pi/mcp.json), and
+                    Kiro (.kiro/settings/mcp.json)
   --force           Replace an existing wikivectors entry instead of skipping it
   --dry-run         Show what would change without writing any files
   --json            Print the result as JSON
@@ -158,6 +160,35 @@ export const CLIENTS = [
     nextStep: (mode) => (mode === "oauth" ? "Run `opencode mcp auth wikivectors` to sign in once." : "Restart OpenCode."),
   },
   {
+    id: "pi",
+    name: "Pi Coding Agent",
+    format: "json",
+    serverKey: "mcpServers",
+    configPath: (ctx) =>
+      ctx.workspace
+        ? path.join(ctx.cwd, ".pi", "mcp.json")
+        : path.join(ctx.piAgentDir || path.join(ctx.home, ".pi", "agent"), "mcp.json"),
+    detect: (ctx) =>
+      (ctx.workspace && fs.existsSync(path.join(ctx.cwd, ".pi"))) ||
+      fs.existsSync(ctx.piAgentDir || path.join(ctx.home, ".pi", "agent")) ||
+      fs.existsSync(path.join(ctx.home, ".pi")),
+    buildEntry: (mode, key, base) => {
+      const description =
+        "Fresh English Wikipedia: search, cited answers, claim checks, facts, tables, and edits.";
+      if (mode === "keyless") {
+        return { url: `${base}/mcp`, headers: { "X-WikiVectors-Keyless": "1" }, description };
+      }
+      if (mode === "key") {
+        return { url: `${base}/mcp`, headers: { Authorization: `Bearer ${key}` }, description };
+      }
+      return { url: `${base}/mcp/connect`, description };
+    },
+    nextStep: (mode) =>
+      mode === "oauth"
+        ? "Run `pi mcp login wikivectors` (or `/mcp login wikivectors` inside Pi) to sign in once."
+        : "Run `pi mcp list` or restart Pi.",
+  },
+  {
     id: "copilot-cli",
     name: "GitHub Copilot CLI",
     format: "json",
@@ -170,6 +201,112 @@ export const CLIENTS = [
       return { type: "http", url: `${base}/mcp/connect`, tools: ["*"] };
     },
     nextStep: (mode) => (mode === "oauth" ? "Start Copilot CLI and sign in via /mcp." : "Start Copilot CLI."),
+  },
+  {
+    id: "openclaw",
+    name: "OpenClaw",
+    format: "json",
+    serverPath: ["mcp", "servers"],
+    configPath: (ctx) =>
+      ctx.openclawConfig || path.join(ctx.openclawStateDir || path.join(ctx.home, ".openclaw"), "openclaw.json"),
+    detect: (ctx) =>
+      (Boolean(ctx.openclawConfig) && fs.existsSync(ctx.openclawConfig)) ||
+      fs.existsSync(ctx.openclawStateDir || path.join(ctx.home, ".openclaw")),
+    buildEntry: (mode, key, base) => {
+      if (mode === "keyless") {
+        return {
+          url: `${base}/mcp`,
+          transport: "streamable-http",
+          headers: { "X-WikiVectors-Keyless": "1" },
+          enabled: true,
+        };
+      }
+      if (mode === "key") {
+        return {
+          url: `${base}/mcp`,
+          transport: "streamable-http",
+          headers: { Authorization: `Bearer ${key}` },
+          enabled: true,
+        };
+      }
+      return {
+        url: `${base}/mcp/connect`,
+        transport: "streamable-http",
+        auth: "oauth",
+        enabled: true,
+      };
+    },
+    nextStep: (mode) =>
+      mode === "oauth"
+        ? "Run `openclaw mcp login wikivectors` (or click Sign in under Settings -> MCP)."
+        : "Run `openclaw mcp doctor wikivectors --probe` to verify.",
+  },
+  {
+    id: "hermes",
+    name: "Hermes Agent",
+    format: "yaml",
+    sectionKey: "mcp_servers",
+    configPath: (ctx) => path.join(ctx.hermesHome || path.join(ctx.home, ".hermes"), "config.yaml"),
+    detect: (ctx) => fs.existsSync(ctx.hermesHome || path.join(ctx.home, ".hermes")),
+    buildYamlLines: (mode, key, base) => {
+      if (mode === "keyless") {
+        return [
+          "wikivectors:",
+          `  url: ${JSON.stringify(`${base}/mcp`)}`,
+          "  headers:",
+          '    X-WikiVectors-Keyless: "1"',
+        ];
+      }
+      if (mode === "key") {
+        return [
+          "wikivectors:",
+          `  url: ${JSON.stringify(`${base}/mcp`)}`,
+          "  headers:",
+          `    Authorization: ${JSON.stringify(`Bearer ${key}`)}`,
+        ];
+      }
+      return [
+        "wikivectors:",
+        `  url: ${JSON.stringify(`${base}/mcp/connect`)}`,
+        '  auth: "oauth"',
+      ];
+    },
+    nextStep: (mode) =>
+      mode === "oauth" ? "Run `hermes mcp login wikivectors` to sign in once." : "Restart Hermes (or run `hermes mcp list`).",
+  },
+  {
+    id: "windsurf",
+    name: "Windsurf",
+    format: "json",
+    serverKey: "mcpServers",
+    configPath: (ctx) => path.join(ctx.home, ".codeium", "windsurf", "mcp_config.json"),
+    detect: (ctx) => fs.existsSync(path.join(ctx.home, ".codeium", "windsurf")),
+    buildEntry: (mode, key, base) => {
+      if (mode === "keyless") return stdioEntry("");
+      if (mode === "key") return { serverUrl: `${base}/mcp`, headers: { Authorization: `Bearer ${key}` } };
+      return { serverUrl: `${base}/mcp/connect` };
+    },
+    nextStep: () => "Click Refresh in Windsurf's Cascade MCP panel (or restart Windsurf).",
+  },
+  {
+    id: "kiro",
+    name: "Kiro",
+    format: "json",
+    serverKey: "mcpServers",
+    configPath: (ctx) =>
+      ctx.workspace
+        ? path.join(ctx.cwd, ".kiro", "settings", "mcp.json")
+        : path.join(ctx.home, ".kiro", "settings", "mcp.json"),
+    detect: (ctx) =>
+      (ctx.workspace && fs.existsSync(path.join(ctx.cwd, ".kiro"))) ||
+      fs.existsSync(path.join(ctx.home, ".kiro")),
+    buildEntry: (mode, key, base) => {
+      if (mode === "keyless") return stdioEntry("");
+      if (mode === "key") return { url: `${base}/mcp`, headers: { Authorization: `Bearer ${key}` } };
+      return { url: `${base}/mcp/connect` };
+    },
+    nextStep: (mode) =>
+      mode === "oauth" ? "Reload Kiro's MCP servers and sign in when prompted." : "Reload Kiro's MCP servers.",
   },
   {
     id: "lm-studio",
@@ -217,7 +354,12 @@ function parseInitArgs(argv) {
   return opts;
 }
 
-function mergeJsonConfig(filePath, serverKey, entry, { force, dryRun }) {
+function isPlainObject(v) {
+  return Boolean(v) && typeof v === "object" && !Array.isArray(v);
+}
+
+function mergeJsonConfig(filePath, serverPath, entry, { force, dryRun }) {
+  const keys = Array.isArray(serverPath) ? serverPath : [serverPath];
   let cfg = {};
   if (fs.existsSync(filePath)) {
     const raw = fs.readFileSync(filePath, "utf8").trim();
@@ -227,21 +369,155 @@ function mergeJsonConfig(filePath, serverKey, entry, { force, dryRun }) {
       } catch (e) {
         return { status: "error", reason: `Invalid JSON in ${filePath}: ${e.message}` };
       }
-      if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) {
+      if (!isPlainObject(cfg)) {
         return { status: "error", reason: `${filePath} does not contain a JSON object.` };
       }
     }
   }
-  const servers = cfg[serverKey] && typeof cfg[serverKey] === "object" && !Array.isArray(cfg[serverKey]) ? cfg[serverKey] : {};
+  let parent = cfg;
+  for (let i = 0; i < keys.length - 1; i++) {
+    const k = keys[i];
+    if (parent[k] !== undefined && !isPlainObject(parent[k])) {
+      return { status: "error", reason: `${filePath} has a non-object "${k}" field.` };
+    }
+    if (!isPlainObject(parent[k])) parent[k] = {};
+    parent = parent[k];
+  }
+  const leafKey = keys[keys.length - 1];
+  if (parent[leafKey] !== undefined && !isPlainObject(parent[leafKey])) {
+    return { status: "error", reason: `${filePath} has a non-object "${leafKey}" field.` };
+  }
+  const servers = isPlainObject(parent[leafKey]) ? parent[leafKey] : {};
   if (Object.prototype.hasOwnProperty.call(servers, "wikivectors") && !force) {
     return { status: "skipped", reason: "already configured (use --force to replace)" };
   }
   if (dryRun) {
     return { status: "would_configure", reason: fs.existsSync(filePath) ? "would update existing file" : "would create file" };
   }
-  cfg[serverKey] = { ...servers, wikivectors: entry };
+  parent[leafKey] = { ...servers, wikivectors: entry };
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, JSON.stringify(cfg, null, 2) + "\n", "utf8");
+  return { status: "configured" };
+}
+
+function lineIndent(line) {
+  const m = line.match(/^(\s*)/);
+  return m ? m[1].length : 0;
+}
+
+function isBlankOrComment(line) {
+  const t = line.trim();
+  return t === "" || t.startsWith("#");
+}
+
+function mergeYamlServerConfig(filePath, sectionKey, entryLines, { force, dryRun }) {
+  const exists = fs.existsSync(filePath);
+  const raw = exists ? fs.readFileSync(filePath, "utf8").replace(/\r\n/g, "\n") : "";
+  const lines = raw === "" ? [] : raw.replace(/\n$/, "").split("\n");
+
+  const secRe = new RegExp(`^${sectionKey}\\s*:(.*)$`);
+  let secIdx = -1;
+  let inlineVal = "";
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(secRe);
+    if (m) {
+      secIdx = i;
+      inlineVal = m[1].replace(/#.*$/, "").trim();
+      break;
+    }
+  }
+
+  const formatEntry = (indent) => entryLines.map((l) => " ".repeat(indent) + l);
+
+  if (secIdx === -1) {
+    if (dryRun) {
+      return { status: "would_configure", reason: exists ? "would update existing file" : "would create file" };
+    }
+    const block = [`${sectionKey}:`, ...formatEntry(2)];
+    const outLines = lines.length ? [...lines, ...(lines[lines.length - 1].trim() === "" ? [] : [""]), ...block] : block;
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, outLines.join("\n") + "\n", "utf8");
+    return { status: "configured" };
+  }
+
+  if (inlineVal !== "" && inlineVal !== "{}" && inlineVal !== "null" && inlineVal !== "~") {
+    return {
+      status: "error",
+      reason: `Inline ${sectionKey} value in ${filePath} is not a YAML block mapping.`,
+    };
+  }
+
+  // Find end of the top-level section (first non-blank, non-comment line at indent 0).
+  let secEnd = lines.length;
+  for (let i = secIdx + 1; i < lines.length; i++) {
+    if (!isBlankOrComment(lines[i]) && lineIndent(lines[i]) === 0) {
+      secEnd = i;
+      break;
+    }
+  }
+
+  // Determine the section's direct-child indentation (smallest positive indent in section, default 2).
+  let childIndent = null;
+  for (let i = secIdx + 1; i < secEnd; i++) {
+    if (!isBlankOrComment(lines[i])) {
+      const ind = lineIndent(lines[i]);
+      if (ind > 0 && (childIndent === null || ind < childIndent)) childIndent = ind;
+    }
+  }
+  const indent = childIndent ?? 2;
+
+  // Locate an existing direct child named "wikivectors".
+  let entryStart = -1;
+  for (let i = secIdx + 1; i < secEnd; i++) {
+    if (!isBlankOrComment(lines[i]) && lineIndent(lines[i]) === indent && /^\s*wikivectors\s*:/.test(lines[i])) {
+      entryStart = i;
+      break;
+    }
+  }
+
+  if (entryStart !== -1) {
+    if (!force) {
+      return { status: "skipped", reason: "already configured (use --force to replace)" };
+    }
+    if (dryRun) {
+      return { status: "would_configure", reason: "would update existing file" };
+    }
+    let entryEnd = secEnd;
+    for (let i = entryStart + 1; i < secEnd; i++) {
+      if (!isBlankOrComment(lines[i]) && lineIndent(lines[i]) <= indent) {
+        entryEnd = i;
+        break;
+      }
+    }
+    // Keep trailing blank lines right before the next sibling or top-level section.
+    while (entryEnd > entryStart + 1 && lines[entryEnd - 1].trim() === "") {
+      entryEnd--;
+    }
+    const nextLines = [...lines.slice(0, entryStart), ...formatEntry(indent), ...lines.slice(entryEnd)];
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, nextLines.join("\n") + "\n", "utf8");
+    return { status: "configured" };
+  }
+
+  if (dryRun) {
+    return { status: "would_configure", reason: "would update existing file" };
+  }
+
+  const nextLines = [...lines];
+  if (inlineVal !== "") {
+    nextLines[secIdx] = `${sectionKey}:`;
+  }
+  // Insert right after the last non-blank line inside this section.
+  let insertAt = secIdx + 1;
+  for (let i = secEnd - 1; i > secIdx; i--) {
+    if (nextLines[i].trim() !== "") {
+      insertAt = i + 1;
+      break;
+    }
+  }
+  nextLines.splice(insertAt, 0, ...formatEntry(indent));
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, nextLines.join("\n") + "\n", "utf8");
   return { status: "configured" };
 }
 
@@ -296,6 +572,10 @@ export function runInit(argv, { env = process.env, cwd = process.cwd(), platform
     xdgConfig: env.XDG_CONFIG_HOME || "",
     codexHome: env.CODEX_HOME || "",
     copilotHome: env.COPILOT_HOME || "",
+    piAgentDir: env.PI_CODING_AGENT_DIR || "",
+    openclawStateDir: env.OPENCLAW_STATE_DIR || "",
+    openclawConfig: env.OPENCLAW_CONFIG_PATH || "",
+    hermesHome: env.HERMES_HOME || "",
     cwd,
     platform,
     workspace: opts.workspace,
@@ -314,7 +594,9 @@ export function runInit(argv, { env = process.env, cwd = process.cwd(), platform
     const outcome =
       client.format === "toml"
         ? mergeTomlConfig(filePath, client.buildToml(mode, opts.key, base), opts)
-        : mergeJsonConfig(filePath, client.serverKey, client.buildEntry(mode, opts.key, base), opts);
+        : client.format === "yaml"
+          ? mergeYamlServerConfig(filePath, client.sectionKey, client.buildYamlLines(mode, opts.key, base), opts)
+          : mergeJsonConfig(filePath, client.serverPath || client.serverKey, client.buildEntry(mode, opts.key, base), opts);
     if (outcome.status === "error") hadError = true;
     results.push({
       client: client.id,

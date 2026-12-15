@@ -18,9 +18,10 @@ const HELP = `WikiVectors CLI and MCP server (stdio). Fresh English Wikipedia fo
   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors
 
 Commands:
-  init      Auto-detect installed AI tools (Claude Code, Cursor, VS Code, Codex,
-            Gemini CLI, OpenCode, Copilot CLI, Claude Desktop, LM Studio) and
-            add WikiVectors MCP non-destructively (OAuth by default).
+  init      Auto-detect installed AI tools (Claude Code, Claude Desktop, Cursor,
+            VS Code, Codex, Gemini CLI, OpenCode, Pi, Copilot CLI, OpenClaw,
+            Hermes, Windsurf, Kiro, LM Studio) and add WikiVectors MCP
+            non-destructively (OAuth by default).
   search    Search current English Wikipedia from your terminal (up to 5 queries
             in parallel; clean plain text when piped, or --json).
   (none)    Run the stdio MCP server for apps that start a local command:

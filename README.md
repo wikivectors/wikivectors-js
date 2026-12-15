@@ -30,7 +30,7 @@ export WIKIVECTORS_KEY=wv_live_...
 
 ## One-command MCP setup & terminal search (`npx wikivectors`)
 
-Configure all installed AI coding tools (Claude Code, Claude Desktop, Cursor, VS Code, OpenAI Codex, Gemini CLI, OpenCode, GitHub Copilot CLI, LM Studio) in one command without overwriting existing servers:
+Configure all installed AI coding tools (Claude Code, Claude Desktop, Cursor, VS Code, OpenAI Codex, Gemini CLI, OpenCode, Pi Coding Agent, GitHub Copilot CLI, OpenClaw, Hermes Agent, Windsurf, Kiro, LM Studio) in one command without overwriting existing servers:
 
 ```bash
 npx wikivectors init                 # auto-detect tools, OAuth sign-in (/mcp/connect)
