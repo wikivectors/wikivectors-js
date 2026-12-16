@@ -3,19 +3,27 @@
 //
 //   npx wikivectors init                       # configure installed AI tools (OAuth MCP)
 //   npx wikivectors search "question 1" ...    # pipe-friendly search (up to 5 in parallel)
-//   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors  # stdio MCP server for apps
+//   npx wikivectors answer "question"          # short cited answer (needs WIKIVECTORS_KEY)
+//   npx wikivectors page "Ada Lovelace"        # opening paragraph (--full / --as-of with key)
+//   npx wikivectors facts Tokyo                # infobox facts (needs WIKIVECTORS_KEY)
+//   npx wikivectors tables Tokyo               # data tables or --csv (needs WIKIVECTORS_KEY)
+//   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors [mcp]  # stdio MCP server for apps
 //
-// With no key, search_wikipedia and get_pages still run as free tries (500 an hour).
+// With no key, search and page still run as free tries (500 an hour).
 import { createInterface } from "node:readline";
 import { VERSION, _cleanApiKey, _netReason } from "../src/index.js";
 import { runInit } from "../src/init.js";
-import { runCliSearch } from "../src/cli-search.js";
+import { runCliCommand } from "../src/cli.js";
 
 const HELP = `WikiVectors CLI and MCP server (stdio). Fresh English Wikipedia for AI apps.
 
   npx wikivectors init
   npx wikivectors search "who won the 2026 FIFA World Cup"
-  WIKIVECTORS_KEY=wv_live_... npx -y wikivectors
+  npx wikivectors answer "who designed the Eiffel Tower"
+  npx wikivectors page "Ada Lovelace"
+  npx wikivectors facts Tokyo
+  npx wikivectors tables "List of tallest buildings"
+  WIKIVECTORS_KEY=wv_live_... npx -y wikivectors mcp
 
 Commands:
   init      Auto-detect installed AI tools (Claude Code, Claude Desktop, Cursor,
@@ -24,7 +32,11 @@ Commands:
             non-destructively (OAuth by default).
   search    Search current English Wikipedia from your terminal (up to 5 queries
             in parallel; clean plain text when piped, or --json).
-  (none)    Run the stdio MCP server for apps that start a local command:
+  answer    Get a short cited answer from current Wikipedia (needs a key).
+  page      Look up a Wikipedia page by title (--full or --as-of with a key).
+  facts     Get a page's infobox as structured facts (needs a key).
+  tables    Get a page's data tables as columns and rows or --csv (needs a key).
+  mcp       Run the stdio MCP server (same as running with no command):
             npx, args ["-y", "wikivectors"], env WIKIVECTORS_KEY.
 
 With no key, search and page lookup still work as free tries (500 an hour).
@@ -32,63 +44,133 @@ Free key: https://wikivectors.com/account
 Docs: https://wikivectors.com/docs/mcp
 `;
 
-const argv = process.argv.slice(2);
-if (argv[0] === "init") {
-  process.exit(runInit(argv.slice(1)));
-}
-if (argv[0] === "search") {
-  const code = await runCliSearch(argv.slice(1));
-  process.exit(code);
-}
-if (argv.includes("--help") || argv.includes("-h")) {
-  process.stderr.write(HELP);
-  process.exit(0);
-}
-if (argv.includes("--version")) {
-  process.stderr.write(VERSION + "\n");
-  process.exit(0);
+const MCP_HELP = `WikiVectors stdio MCP server (Node.js, zero dependencies).
+
+  npx -y wikivectors mcp
+  npx -y wikivectors mcp --key <key>
+  npx -y wikivectors
+
+Options:
+  --key <key>   API key (default: WIKIVECTORS_KEY, or WIKIVECTORS_API_KEY)
+  -h, --help    Show this help
+
+Reads JSON-RPC 2.0 lines on stdin and forwards them to https://wikivectors.com/mcp.
+With no key, search_wikipedia and get_pages still work as free tries (500 an hour).
+Free key (1,000 searches/month): https://wikivectors.com/account
+Docs: https://wikivectors.com/docs/mcp
+`;
+
+const CLI_COMMANDS = new Set(["search", "answer", "page", "facts", "tables"]);
+const ALL_COMMANDS = new Set(["init", "mcp", ...CLI_COMMANDS]);
+const API_ONLY = new Set(["similar", "identify", "titles", "changes", "checks", "watches"]);
+
+const rawArgv = process.argv.slice(2);
+const front = [];
+const rest = [...rawArgv];
+while (rest.length) {
+  const a = rest[0];
+  if (a === "--json" || a === "--quiet" || a.startsWith("--key=")) {
+    front.push(rest.shift());
+  } else if (a === "--key" && rest.length > 1) {
+    front.push(rest.shift(), rest.shift());
+  } else {
+    break;
+  }
 }
 
-// The Python CLI is also called "wikivectors" (with answer/page/facts/tables).
-// With unknown command words: a person at a terminal gets told how to run it;
-// an app (stdin piped) gets a note on stderr and is still served over stdio MCP.
-const atTerminal = Boolean(process.stdin.isTTY) || process.env.WIKIVECTORS_ASSUME_TTY === "1";
-const words = argv.filter((a) => !a.startsWith("-"));
-if (words.length) {
-  const CLI = ["answer", "page", "facts", "tables"];
-  const cmd = CLI.includes(words[0]) ? words[0] : "search";
-  const rest = CLI.includes(words[0]) ? words.slice(1) : words;
-  const q = rest.join(" ").replace(/"/g, "") || "Tokyo";
-  const tip =
-    "npx wikivectors runs the WikiVectors MCP server (no words), `npx wikivectors init`, or `npx wikivectors search`.\n" +
-    "For answer/page/facts/tables from a terminal:\n" +
-    `  pip install wikivectors && wikivectors ${cmd} "${q}"\n` +
-    "Set up MCP in your tools: npx wikivectors init (or npx wikivectors --help)\n";
-  if (atTerminal) {
-    process.stderr.write(tip);
-    process.exit(2);
+let cmd = "";
+let argv = rawArgv;
+if (rest.length && ALL_COMMANDS.has(rest[0])) {
+  cmd = rest.shift();
+  argv = [...front, ...rest];
+}
+
+if (cmd === "init") {
+  process.exit(runInit(argv));
+}
+if (CLI_COMMANDS.has(cmd)) {
+  const code = await runCliCommand(cmd, argv);
+  process.exit(code);
+}
+
+let mcpFlagKey = "";
+let mcpExtraWords = [];
+if (cmd === "mcp") {
+  let showHelp = false;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "-h" || a === "--help") {
+      showHelp = true;
+    } else if (a === "--key" && i + 1 < argv.length) {
+      mcpFlagKey = argv[++i];
+    } else if (a.startsWith("--key=")) {
+      mcpFlagKey = a.slice(a.indexOf("=") + 1);
+    } else if (a !== "--" && !a.startsWith("-")) {
+      mcpExtraWords.push(a);
+    }
   }
-  process.stderr.write(`wikivectors MCP server: ignored the words "${words.join(" ")}" (it takes none). Serving MCP on stdin.\n`);
-} else if (atTerminal) {
-  process.stderr.write("WikiVectors MCP server: waiting for an MCP app on stdin (Ctrl+C to quit). Setup: npx wikivectors init or npx wikivectors --help\n");
+  if (showHelp) {
+    process.stdout.write(MCP_HELP);
+    process.exit(0);
+  }
+} else {
+  if (argv.includes("--help") || argv.includes("-h")) {
+    process.stderr.write(HELP);
+    process.exit(0);
+  }
+  if (argv.includes("--version")) {
+    process.stderr.write(VERSION + "\n");
+    process.exit(0);
+  }
+}
+
+const atTerminal = Boolean(process.stdin.isTTY) || process.env.WIKIVECTORS_ASSUME_TTY === "1";
+if (cmd === "mcp") {
+  if (mcpExtraWords.length) {
+    process.stderr.write(`wikivectors mcp: ignored the words "${mcpExtraWords.join(" ")}" (it takes none). Serving MCP on stdin.\n`);
+  } else if (atTerminal) {
+    process.stderr.write("WikiVectors MCP server: waiting for an MCP app on stdin (Ctrl+C to quit). Setup: npx wikivectors init or npx wikivectors mcp --help\n");
+  }
+} else {
+  const words = argv.filter((a) => !a.startsWith("-"));
+  if (words.length) {
+    const first = words[0].toLowerCase();
+    const apiNote = API_ONLY.has(first)
+      ? `The command line has no "${first}" command: in JS use wv.${first}(...), see https://wikivectors.com/docs#${first}\n`
+      : `Unknown command "${words[0]}".\n`;
+    const tip =
+      apiNote +
+      "Available commands: init, search, answer, page, facts, tables, mcp.\n" +
+      "See `npx wikivectors --help` for examples.\n";
+    if (atTerminal) {
+      process.stderr.write(tip);
+      process.exit(2);
+    }
+    process.stderr.write(`wikivectors MCP server: ignored the words "${words.join(" ")}" (it takes none). Serving MCP on stdin.\n`);
+  } else if (atTerminal) {
+    process.stderr.write("WikiVectors MCP server: waiting for an MCP app on stdin (Ctrl+C to quit). Setup: npx wikivectors init or npx wikivectors --help\n");
+  }
 }
 
 // Clean the slips of pasting a key into an app's settings: quotes kept from
 // a .env or JSON file, and "Bearer " (we add our own).
-const primaryKey = _cleanApiKey(process.env.WIKIVECTORS_KEY);
-const aliasKey = primaryKey ? "" : _cleanApiKey(process.env.WIKIVECTORS_API_KEY);
-const key = primaryKey || aliasKey;
-const keyEnv = primaryKey ? "WIKIVECTORS_KEY" : "WIKIVECTORS_API_KEY";
+const flagKeyClean = _cleanApiKey(mcpFlagKey);
+const primaryKey = flagKeyClean ? "" : _cleanApiKey(process.env.WIKIVECTORS_KEY);
+const aliasKey = flagKeyClean || primaryKey ? "" : _cleanApiKey(process.env.WIKIVECTORS_API_KEY);
+const key = flagKeyClean || primaryKey || aliasKey;
+const keyEnv = flagKeyClean ? "--key" : primaryKey ? "WIKIVECTORS_KEY" : "WIKIVECTORS_API_KEY";
 const url = (process.env.WIKIVECTORS_BASE_URL || "https://wikivectors.com").replace(/\/+$/, "") + "/mcp";
 // A 401 only comes back when a key was sent (no key = free tries), so the
-// key in WIKIVECTORS_KEY / WIKIVECTORS_API_KEY is the problem. Never echo the key itself.
+// key in --key / WIKIVECTORS_KEY / WIKIVECTORS_API_KEY is the problem. Never echo the key itself.
 // Keep the server's reason but drop its own "make a key at ..." line: ours says it.
 const cleanWhy = (why) => (why || "").replace(/\s*Check or make a key at \S+/i, "").trim();
+const keyOrigin = keyEnv === "--key" ? "The --key flag" : `The key in ${keyEnv}`;
+const removeHint = keyEnv === "--key" ? "Omit --key" : `Remove ${keyEnv}`;
 const badKey = (raw, why = cleanWhy(raw)) =>
-  `The key in ${keyEnv} was not accepted` + (why ? ": " + why.replace(/[.!]?$/, ".") : ".") +
+  `${keyOrigin} was not accepted` + (why ? ": " + why.replace(/[.!]?$/, ".") : ".") +
   (key.startsWith("wv_live_") ? "" : " It does not start with wv_live_, so it may be another service's key.") +
   " Copy your key again from https://wikivectors.com/account (free key, 1,000 searches a month) into this MCP server's env in your app's settings," +
-  ` or call the get_key tool with your email to get one by email. Remove ${keyEnv} to use free tries (search and page lookup, 500 an hour).`;
+  ` or call the get_key tool with your email to get one by email. ${removeHint} to use free tries (search and page lookup, 500 an hour).`;
 
 const netWhy = (e) => {
   if (e && (e.name === "TimeoutError" || e.name === "AbortError")) return "no answer in 120 seconds. Try again in a minute.";

@@ -192,17 +192,20 @@ function runArgs(args, env = {}, input = null) {
 }
 
 test("an unsupported command word in a terminal explains the CLI and MCP options", async () => {
-  const r = await runArgs(["facts", "Tokyo"], { WIKIVECTORS_ASSUME_TTY: "1" });
+  const r = await runArgs(["similar", "Tokyo"], { WIKIVECTORS_ASSUME_TTY: "1" });
   assert.equal(r.code, 2);
   assert.equal(r.out, "");
-  assert.match(r.err, /MCP server/);
-  assert.match(r.err, /pip install wikivectors/);
-  assert.match(r.err, /wikivectors facts "Tokyo"/);
+  assert.match(r.err, /wv\.similar/);
+  assert.match(r.err, /answer/);
+  assert.match(r.err, /page/);
+  assert.match(r.err, /facts/);
+  assert.match(r.err, /tables/);
+  assert.match(r.err, /mcp/);
   assert.match(r.err, /--help/);
 });
 
 test("a command word inside an app is noted on stderr and the server still answers", async () => {
-  const r = await runArgs(["mcp"], { WIKIVECTORS_KEY: "wv_live_test" },
+  const r = await runArgs(["bogus"], { WIKIVECTORS_KEY: "wv_live_test" },
     JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/list" }));
   assert.equal(r.code, 0);
   assert.equal(JSON.parse(r.out.trim()).id, 7);

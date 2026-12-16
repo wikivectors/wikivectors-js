@@ -28,7 +28,7 @@ npm install wikivectors
 export WIKIVECTORS_KEY=wv_live_...  # WIKIVECTORS_API_KEY is also accepted
 ```
 
-## One-command MCP setup & terminal search (`npx wikivectors`)
+## One-command MCP setup & terminal CLI (`npx wikivectors`)
 
 Configure all installed AI coding tools (Claude Code, Claude Desktop, Cursor, VS Code, OpenAI Codex, Gemini CLI, OpenCode, Pi Coding Agent, GitHub Copilot CLI, OpenClaw, Hermes Agent, Windsurf, Kiro, LM Studio) in one command without overwriting existing servers:
 
@@ -38,12 +38,19 @@ npx wikivectors init --dry-run       # preview changes without writing files
 npx wikivectors init --keyless       # free tries (500/hr, no login)
 ```
 
-Run pipe-friendly plain-text searches (up to 5 queries in parallel, zero ANSI clutter):
+Search, get cited answers, look up pages, read infobox facts, and export tables right from your terminal (`search` and `page` work without a key, 500/hr; `answer`, `facts`, `tables`, and `page --full` use `WIKIVECTORS_KEY`):
 
 ```bash
 npx wikivectors search "who won the 2026 FIFA World Cup" -n 1
 npx wikivectors search "who invented Python" "when was Ada Lovelace born" -n 1
 npx wikivectors search -q "Tokyo" -q "Paris" --json
+npx wikivectors page "Ada Lovelace"
+npx wikivectors answer "when was Ada Lovelace born"
+npx wikivectors facts Tokyo
+npx wikivectors facts "Joe Biden" --as-of 2020-06-01
+npx wikivectors tables "List of tallest buildings" --rows 10
+npx wikivectors tables Tokyo --table 1 --csv > tokyo.csv
+npx wikivectors mcp                  # stdio MCP server
 ```
 
 ## Search
