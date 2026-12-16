@@ -446,3 +446,201 @@ test("init respects OPENCLAW_CONFIG_PATH and fails safely on invalid openclaw.js
     sb.cleanup();
   }
 });
+
+test("init auto-detects Goose, Zed, and Cline and merges OAuth configs non-destructively", async () => {
+  const sb = mkSandbox();
+  try {
+    const expectedGooseDir =
+      process.platform === "win32"
+        ? path.join(sb.appData, "Block", "goose", "config")
+        : path.join(sb.home, ".config", "goose");
+    fs.mkdirSync(expectedGooseDir, { recursive: true });
+    const gooseCfgPath = path.join(expectedGooseDir, "config.yaml");
+    fs.writeFileSync(
+      gooseCfgPath,
+      [
+        "GOOSE_PROVIDER: anthropic",
+        "extensions:",
+        "  developer:",
+        "    enabled: true",
+        "    type: builtin",
+        "    name: developer",
+        "",
+      ].join("\n")
+    );
+
+    const expectedZedDir =
+      process.platform === "win32"
+        ? path.join(sb.appData, "Zed")
+        : path.join(sb.home, ".config", "zed");
+    fs.mkdirSync(expectedZedDir, { recursive: true });
+    const zedCfgPath = path.join(expectedZedDir, "settings.json");
+    fs.writeFileSync(
+      zedCfgPath,
+      [
+        "{",
+        "  // Zed settings with JSONC comments and trailing commas",
+        '  "theme": "One Dark",',
+        '  "docs_url": "https://example.com/keep", /* keep URL intact */',
+        '  "context_servers": {',
+        '    "other": {',
+        '      "url": "https://other.example/mcp",',
+        "    },",
+        "  },",
+        "}",
+      ].join("\n")
+    );
+
+    const clineDir = path.join(sb.home, ".cline", "data", "settings");
+    fs.mkdirSync(clineDir, { recursive: true });
+    const clineCfgPath = path.join(clineDir, "cline_mcp_settings.json");
+    fs.writeFileSync(
+      clineCfgPath,
+      JSON.stringify({ mcpServers: { existing: { type: "streamableHttp", url: "https://existing.example/mcp" } } }, null, 2)
+    );
+
+    const r = await runInit(["--json"], sb);
+    assert.equal(r.code, 0, r.err);
+    const report = JSON.parse(r.out);
+    assert.deepEqual(
+      report.results.map((x) => x.client).sort(),
+      ["cline", "goose", "zed"]
+    );
+    for (const item of report.results) {
+      assert.equal(item.status, "configured", item.client);
+    }
+
+    const gooseYaml = fs.readFileSync(gooseCfgPath, "utf8");
+    assert.match(gooseYaml, /^GOOSE_PROVIDER: anthropic\n/);
+    assert.match(gooseYaml, /  developer:\n    enabled: true/);
+    assert.match(
+      gooseYaml,
+      /  wikivectors:\n    name: WikiVectors\n    type: streamable_http\n    uri: "https:\/\/wikivectors\.com\/mcp\/connect"\n    enabled: true\n    timeout: 300/
+    );
+
+    const zedCfg = JSON.parse(fs.readFileSync(zedCfgPath, "utf8"));
+    assert.equal(zedCfg.theme, "One Dark");
+    assert.equal(zedCfg.docs_url, "https://example.com/keep");
+    assert.deepEqual(zedCfg.context_servers.other, { url: "https://other.example/mcp" });
+    assert.deepEqual(zedCfg.context_servers.wikivectors, { url: "https://wikivectors.com/mcp/connect" });
+
+    const clineCfg = JSON.parse(fs.readFileSync(clineCfgPath, "utf8"));
+    assert.deepEqual(clineCfg.mcpServers.existing, { type: "streamableHttp", url: "https://existing.example/mcp" });
+    assert.deepEqual(clineCfg.mcpServers.wikivectors, {
+      type: "streamableHttp",
+      url: "https://wikivectors.com/mcp/connect",
+      disabled: false,
+      autoApprove: [],
+    });
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test("init supports --key, --keyless, --workspace, --force, and env overrides for Goose, Zed, and Cline", async () => {
+  const sb = mkSandbox();
+  try {
+    const secret = "wv_live_secret_gzc_99";
+    const customGooseDir = path.join(sb.base, "custom-goose");
+    const customClinePath = path.join(sb.base, "custom-cline", "cline_mcp_settings.json");
+
+    const rKey = await runInit(
+      ["--client", "goose,zed,cline", "--key", secret, "--workspace"],
+      sb,
+      { GOOSE_CONFIG_DIR: customGooseDir, CLINE_MCP_SETTINGS_PATH: customClinePath }
+    );
+    assert.equal(rKey.code, 0, rKey.err);
+    assert.equal(rKey.out.includes(secret), false);
+    assert.equal(rKey.err.includes(secret), false);
+
+    const gooseKeyYaml = fs.readFileSync(path.join(customGooseDir, "config.yaml"), "utf8");
+    assert.match(
+      gooseKeyYaml,
+      /^extensions:\n  wikivectors:\n    name: WikiVectors\n    type: streamable_http\n    uri: "https:\/\/wikivectors\.com\/mcp"\n    headers:\n      Authorization: "Bearer wv_live_secret_gzc_99"\n    enabled: true\n    timeout: 300\n$/
+    );
+
+    const zedWsCfg = JSON.parse(fs.readFileSync(path.join(sb.cwd, ".zed", "settings.json"), "utf8"));
+    assert.deepEqual(zedWsCfg.context_servers.wikivectors, {
+      url: "https://wikivectors.com/mcp",
+      headers: { Authorization: `Bearer ${secret}` },
+    });
+
+    const clineKeyCfg = JSON.parse(fs.readFileSync(customClinePath, "utf8"));
+    assert.deepEqual(clineKeyCfg.mcpServers.wikivectors, {
+      type: "streamableHttp",
+      url: "https://wikivectors.com/mcp",
+      headers: { Authorization: `Bearer ${secret}` },
+      disabled: false,
+      autoApprove: [],
+    });
+
+    // Re-run without --force skips all 3 cleanly
+    const rSkip = await runInit(
+      ["--client", "goose,zed,cline", "--workspace", "--json"],
+      sb,
+      { GOOSE_CONFIG_DIR: customGooseDir, CLINE_MCP_SETTINGS_PATH: customClinePath }
+    );
+    assert.equal(rSkip.code, 0, rSkip.err);
+    for (const item of JSON.parse(rSkip.out).results) {
+      assert.equal(item.status, "skipped", item.client);
+    }
+
+    // --keyless --force replaces all 3 with keyless headers
+    const rKeyless = await runInit(
+      ["--client", "goose,zed,cline", "--keyless", "--workspace", "--force"],
+      sb,
+      { GOOSE_CONFIG_DIR: customGooseDir, CLINE_MCP_SETTINGS_PATH: customClinePath }
+    );
+    assert.equal(rKeyless.code, 0, rKeyless.err);
+
+    const gooseKeylessYaml = fs.readFileSync(path.join(customGooseDir, "config.yaml"), "utf8");
+    assert.match(gooseKeylessYaml, /X-WikiVectors-Keyless: "1"/);
+    assert.equal(gooseKeylessYaml.includes(secret), false);
+
+    const zedKeylessCfg = JSON.parse(fs.readFileSync(path.join(sb.cwd, ".zed", "settings.json"), "utf8"));
+    assert.deepEqual(zedKeylessCfg.context_servers.wikivectors, {
+      url: "https://wikivectors.com/mcp",
+      headers: { "X-WikiVectors-Keyless": "1" },
+    });
+
+    const clineKeylessCfg = JSON.parse(fs.readFileSync(customClinePath, "utf8"));
+    assert.deepEqual(clineKeylessCfg.mcpServers.wikivectors, {
+      type: "streamableHttp",
+      url: "https://wikivectors.com/mcp",
+      headers: { "X-WikiVectors-Keyless": "1" },
+      disabled: false,
+      autoApprove: [],
+    });
+  } finally {
+    sb.cleanup();
+  }
+});
+
+test("init detects VS Code Cline globalStorage and --help mentions goose, zed, cline", async () => {
+  const sb = mkSandbox();
+  try {
+    const vsCodeClineDir =
+      process.platform === "win32"
+        ? path.join(sb.appData, "Code", "User", "globalStorage", "saoudrizwan.claude-dev", "settings")
+        : process.platform === "darwin"
+          ? path.join(sb.home, "Library", "Application Support", "Code", "User", "globalStorage", "saoudrizwan.claude-dev", "settings")
+          : path.join(sb.home, ".config", "Code", "User", "globalStorage", "saoudrizwan.claude-dev", "settings");
+    fs.mkdirSync(vsCodeClineDir, { recursive: true });
+
+    const r = await runInit(["--json"], sb);
+    assert.equal(r.code, 0, r.err);
+    const report = JSON.parse(r.out);
+    assert.equal(report.results.length, 1);
+    assert.equal(report.results[0].client, "cline");
+    assert.equal(report.results[0].path, path.join(vsCodeClineDir, "cline_mcp_settings.json"));
+    assert.equal(report.results[0].status, "configured");
+
+    const rHelp = await runInit(["--help"], sb);
+    assert.equal(rHelp.code, 0, rHelp.err);
+    for (const kw of ["goose", "zed", "cline", ".zed/settings.json"]) {
+      assert.equal(rHelp.out.includes(kw), true, `missing ${kw} in init --help`);
+    }
+  } finally {
+    sb.cleanup();
+  }
+});

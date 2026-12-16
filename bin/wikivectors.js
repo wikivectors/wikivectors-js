@@ -28,8 +28,8 @@ const HELP = `WikiVectors CLI and MCP server (stdio). Fresh English Wikipedia fo
 Commands:
   init      Auto-detect installed AI tools (Claude Code, Claude Desktop, Cursor,
             VS Code, Codex, Gemini CLI, OpenCode, Pi, Copilot CLI, OpenClaw,
-            Hermes, Windsurf, Kiro, LM Studio) and add WikiVectors MCP
-            non-destructively (OAuth by default).
+            Hermes, Windsurf, Kiro, Goose, Zed, Cline, LM Studio) and add
+            WikiVectors MCP non-destructively (OAuth by default).
   search    Search current English Wikipedia from your terminal (up to 5 queries
             in parallel; clean plain text when piped, or --json).
   answer    Get a short cited answer from current Wikipedia (needs a key).

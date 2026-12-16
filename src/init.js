@@ -14,12 +14,12 @@ Options:
   --client <list>   Only configure specific tools (comma-separated or repeated):
                     claude-code, claude-desktop, cursor, vscode, codex,
                     gemini-cli, opencode, pi, copilot-cli, openclaw,
-                    hermes, windsurf, kiro, lm-studio
+                    hermes, windsurf, kiro, goose, zed, cline, lm-studio
   --key <key>       Use an API key (default: one-click OAuth at /mcp/connect)
   --keyless         Use keyless free tries (search and pages, 500/hour, no login)
   --workspace       Write workspace-local config for VS Code (.vscode/mcp.json),
-                    OpenCode (opencode.json), Pi (.pi/mcp.json), and
-                    Kiro (.kiro/settings/mcp.json)
+                    OpenCode (opencode.json), Pi (.pi/mcp.json),
+                    Kiro (.kiro/settings/mcp.json), and Zed (.zed/settings.json)
   --force           Replace an existing wikivectors entry instead of skipping it
   --dry-run         Show what would change without writing any files
   --json            Print the result as JSON
@@ -43,6 +43,40 @@ function stdioEntry(key) {
   const entry = { command: "npx", args: ["-y", "wikivectors"] };
   if (key) entry.env = { WIKIVECTORS_KEY: key };
   return entry;
+}
+
+function gooseConfigPath(ctx) {
+  if (ctx.gooseConfigDir) return path.join(ctx.gooseConfigDir, "config.yaml");
+  if (ctx.platform === "win32") {
+    return path.join(ctx.appData || path.join(ctx.home, "AppData", "Roaming"), "Block", "goose", "config", "config.yaml");
+  }
+  return path.join(ctx.xdgConfig || path.join(ctx.home, ".config"), "goose", "config.yaml");
+}
+
+function zedGlobalPath(ctx) {
+  if (ctx.platform === "win32") {
+    return path.join(ctx.appData || path.join(ctx.home, "AppData", "Roaming"), "Zed", "settings.json");
+  }
+  return path.join(ctx.xdgConfig || path.join(ctx.home, ".config"), "zed", "settings.json");
+}
+
+function vsCodeClineSettingsPath(ctx) {
+  let base;
+  if (ctx.platform === "darwin") {
+    base = path.join(ctx.home, "Library", "Application Support");
+  } else if (ctx.platform === "win32") {
+    base = ctx.appData || path.join(ctx.home, "AppData", "Roaming");
+  } else {
+    base = ctx.xdgConfig || path.join(ctx.home, ".config");
+  }
+  return path.join(base, "Code", "User", "globalStorage", "saoudrizwan.claude-dev", "settings", "cline_mcp_settings.json");
+}
+
+function clineConfigPath(ctx) {
+  if (ctx.clineSettingsPath) return ctx.clineSettingsPath;
+  const vsPath = vsCodeClineSettingsPath(ctx);
+  if (fs.existsSync(path.dirname(vsPath)) || fs.existsSync(vsPath)) return vsPath;
+  return path.join(ctx.home, ".cline", "data", "settings", "cline_mcp_settings.json");
 }
 
 export const CLIENTS = [
@@ -309,6 +343,115 @@ export const CLIENTS = [
       mode === "oauth" ? "Reload Kiro's MCP servers and sign in when prompted." : "Reload Kiro's MCP servers.",
   },
   {
+    id: "goose",
+    name: "Goose",
+    format: "yaml",
+    sectionKey: "extensions",
+    configPath: gooseConfigPath,
+    detect: (ctx) => fs.existsSync(path.dirname(gooseConfigPath(ctx))),
+    buildYamlLines: (mode, key, base) => {
+      if (mode === "keyless") {
+        return [
+          "wikivectors:",
+          "  name: WikiVectors",
+          "  type: streamable_http",
+          `  uri: ${JSON.stringify(`${base}/mcp`)}`,
+          "  headers:",
+          '    X-WikiVectors-Keyless: "1"',
+          "  enabled: true",
+          "  timeout: 300",
+        ];
+      }
+      if (mode === "key") {
+        return [
+          "wikivectors:",
+          "  name: WikiVectors",
+          "  type: streamable_http",
+          `  uri: ${JSON.stringify(`${base}/mcp`)}`,
+          "  headers:",
+          `    Authorization: ${JSON.stringify(`Bearer ${key}`)}`,
+          "  enabled: true",
+          "  timeout: 300",
+        ];
+      }
+      return [
+        "wikivectors:",
+        "  name: WikiVectors",
+        "  type: streamable_http",
+        `  uri: ${JSON.stringify(`${base}/mcp/connect`)}`,
+        "  enabled: true",
+        "  timeout: 300",
+      ];
+    },
+    nextStep: (mode) =>
+      mode === "oauth"
+        ? "Start Goose (or open Extensions in Goose Desktop) and approve the one-time email sign-in."
+        : "Restart Goose (or run `goose session`).",
+  },
+  {
+    id: "zed",
+    name: "Zed",
+    format: "json",
+    serverKey: "context_servers",
+    configPath: (ctx) => (ctx.workspace ? path.join(ctx.cwd, ".zed", "settings.json") : zedGlobalPath(ctx)),
+    detect: (ctx) =>
+      (ctx.workspace && fs.existsSync(path.join(ctx.cwd, ".zed"))) || fs.existsSync(path.dirname(zedGlobalPath(ctx))),
+    buildEntry: (mode, key, base) => {
+      if (mode === "keyless") {
+        return { url: `${base}/mcp`, headers: { "X-WikiVectors-Keyless": "1" } };
+      }
+      if (mode === "key") {
+        return { url: `${base}/mcp`, headers: { Authorization: `Bearer ${key}` } };
+      }
+      return { url: `${base}/mcp/connect` };
+    },
+    nextStep: (mode) =>
+      mode === "oauth"
+        ? "Open Zed (Settings -> AI -> MCP Servers) and approve the one-time email sign-in."
+        : "Open Zed and check Settings -> AI -> MCP Servers.",
+  },
+  {
+    id: "cline",
+    name: "Cline",
+    format: "json",
+    serverKey: "mcpServers",
+    configPath: clineConfigPath,
+    detect: (ctx) =>
+      (Boolean(ctx.clineSettingsPath) && fs.existsSync(ctx.clineSettingsPath)) ||
+      fs.existsSync(path.dirname(vsCodeClineSettingsPath(ctx))) ||
+      fs.existsSync(path.join(ctx.home, ".cline")),
+    buildEntry: (mode, key, base) => {
+      if (mode === "keyless") {
+        return {
+          type: "streamableHttp",
+          url: `${base}/mcp`,
+          headers: { "X-WikiVectors-Keyless": "1" },
+          disabled: false,
+          autoApprove: [],
+        };
+      }
+      if (mode === "key") {
+        return {
+          type: "streamableHttp",
+          url: `${base}/mcp`,
+          headers: { Authorization: `Bearer ${key}` },
+          disabled: false,
+          autoApprove: [],
+        };
+      }
+      return {
+        type: "streamableHttp",
+        url: `${base}/mcp/connect`,
+        disabled: false,
+        autoApprove: [],
+      };
+    },
+    nextStep: (mode) =>
+      mode === "oauth"
+        ? "Open Cline (MCP Servers -> Authorize OAuth, or run `cline mcp`) to sign in once."
+        : "Reload Cline's MCP Servers panel (or run `cline mcp`).",
+  },
+  {
     id: "lm-studio",
     name: "LM Studio",
     format: "json",
@@ -358,6 +501,71 @@ function isPlainObject(v) {
   return Boolean(v) && typeof v === "object" && !Array.isArray(v);
 }
 
+function stripJsonCommentsAndTrailingCommas(raw) {
+  let noComments = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inString) {
+      noComments += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      noComments += ch;
+    } else if (ch === "/" && raw[i + 1] === "/") {
+      i += 1;
+      while (i + 1 < raw.length && raw[i + 1] !== "\n") i += 1;
+    } else if (ch === "/" && raw[i + 1] === "*") {
+      i += 2;
+      while (i < raw.length && !(raw[i] === "*" && raw[i + 1] === "/")) i += 1;
+      i += 1;
+    } else {
+      noComments += ch;
+    }
+  }
+
+  let out = "";
+  inString = false;
+  escaped = false;
+  for (let i = 0; i < noComments.length; i++) {
+    const ch = noComments[i];
+    if (inString) {
+      out += ch;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+    } else if (ch === ",") {
+      let j = i + 1;
+      while (j < noComments.length && /\s/.test(noComments[j])) j += 1;
+      if (j < noComments.length && (noComments[j] === "}" || noComments[j] === "]")) {
+        continue;
+      }
+      out += ch;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
 function mergeJsonConfig(filePath, serverPath, entry, { force, dryRun }) {
   const keys = Array.isArray(serverPath) ? serverPath : [serverPath];
   let cfg = {};
@@ -367,7 +575,11 @@ function mergeJsonConfig(filePath, serverPath, entry, { force, dryRun }) {
       try {
         cfg = JSON.parse(raw);
       } catch (e) {
-        return { status: "error", reason: `Invalid JSON in ${filePath}: ${e.message}` };
+        try {
+          cfg = JSON.parse(stripJsonCommentsAndTrailingCommas(raw));
+        } catch {
+          return { status: "error", reason: `Invalid JSON in ${filePath}: ${e.message}` };
+        }
       }
       if (!isPlainObject(cfg)) {
         return { status: "error", reason: `${filePath} does not contain a JSON object.` };
@@ -576,6 +788,8 @@ export function runInit(argv, { env = process.env, cwd = process.cwd(), platform
     openclawStateDir: env.OPENCLAW_STATE_DIR || "",
     openclawConfig: env.OPENCLAW_CONFIG_PATH || "",
     hermesHome: env.HERMES_HOME || "",
+    gooseConfigDir: env.GOOSE_CONFIG_DIR || "",
+    clineSettingsPath: env.CLINE_MCP_SETTINGS_PATH || "",
     cwd,
     platform,
     workspace: opts.workspace,
