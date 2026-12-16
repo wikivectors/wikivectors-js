@@ -151,6 +151,129 @@ before(async () => {
         });
       }
 
+      if (req.method === "GET" && url.pathname === "/v1/titles") {
+        if (url.searchParams.get("prefix") === "Empty") {
+          return reply(200, { titles: [], more: false, query: { prefix: "Empty", sort: "popular", limit: 10, offset: 0 }, request_id: "r_t0" });
+        }
+        return reply(200, {
+          titles: [
+            {
+              page_id: 100,
+              title: "2026 in film",
+              description: "Overview of film events in 2026",
+              url: "https://en.wikipedia.org/wiki/2026_in_film",
+              revision_id: 1391300001,
+            },
+            {
+              page_id: 101,
+              title: "2026 in music",
+              url: "https://en.wikipedia.org/wiki/2026_in_music",
+              revision_id: 1391300002,
+            },
+          ],
+          more: true,
+          next_offset: 2,
+          query: {
+            prefix: url.searchParams.get("prefix") || "",
+            pattern: url.searchParams.get("pattern") || "",
+            sort: url.searchParams.get("sort") || "popular",
+            limit: Number(url.searchParams.get("limit") || 10),
+            offset: Number(url.searchParams.get("offset") || 0),
+          },
+          request_id: "r_t1",
+        });
+      }
+
+      if (req.method === "GET" && url.pathname === "/v1/watches") {
+        if (url.searchParams.get("empty") === "1" || calls.some((c) => c.method === "DELETE")) {
+          return reply(200, { watches: [], request_id: "r_w0" });
+        }
+        return reply(200, {
+          watches: [
+            {
+              id: 12,
+              page_id: 22,
+              title: "Ada Lovelace",
+              url: "https://en.wikipedia.org/wiki/Ada_Lovelace",
+              callback_url: "https://example.com/hook",
+              status: "active",
+              created_at: "2026-12-10T10:00:00Z",
+              last_sent_at: null,
+            },
+            {
+              id: 13,
+              prefix: "2026 in ",
+              callback_url: "https://example.com/prefix",
+              status: "active",
+              created_at: "2026-12-11T10:00:00Z",
+              last_sent_at: "2026-12-15T12:00:00Z",
+            },
+            {
+              id: 14,
+              pattern: "* in film",
+              callback_url: "https://example.com/pattern",
+              status: "held",
+              created_at: "2026-12-12T10:00:00Z",
+              last_sent_at: null,
+            },
+          ],
+          request_id: "r_w1",
+        });
+      }
+      if (req.method === "POST" && url.pathname === "/v1/watches") {
+        return reply(201, {
+          watch: {
+            id: 55,
+            ...(body?.page ? { page_id: 22, title: body.page, url: "https://en.wikipedia.org/wiki/Ada_Lovelace" } : {}),
+            ...(body?.prefix ? { prefix: body.prefix } : {}),
+            ...(body?.pattern ? { pattern: body.pattern } : {}),
+            callback_url: body?.callback_url,
+            secret: "whsec_test_secret_123",
+            status: "active",
+            created_at: "2026-12-16T04:00:00Z",
+            last_sent_at: null,
+          },
+          request_id: "r_w2",
+        });
+      }
+      if (req.method === "DELETE" && url.pathname.startsWith("/v1/watches/")) {
+        const id = url.pathname.slice("/v1/watches/".length);
+        if (id === "999") {
+          return reply(404, { error: { code: "watch_not_found", message: "This key has no watch with that id." } });
+        }
+        res.writeHead(204);
+        return res.end();
+      }
+
+      if (req.method === "POST" && url.pathname === "/v1/keys/agent") {
+        return reply(200, {
+          request: "req_tok_abc",
+          code: "ABCD23",
+          poll_url: `${base}/v1/keys/agent/req_tok_abc`,
+          expires_in: 900,
+          interval: 0.01,
+          message: `We emailed ${body?.email} an Approve button. Code ABCD23.`,
+        });
+      }
+      if (req.method === "GET" && url.pathname === "/v1/keys/agent/req_tok_abc") {
+        const polls = calls.filter((c) => c.method === "GET" && c.pathname === "/v1/keys/agent/req_tok_abc").length;
+        if (polls === 1) {
+          return reply(202, { status: "pending", message: "Waiting for approval of code ABCD23." });
+        }
+        return reply(200, {
+          status: "approved",
+          key: "wv_live_issued_999",
+          email: "ada@example.com",
+          message: "Here is the key.",
+        });
+      }
+      if (req.method === "GET" && url.pathname === "/v1/keys/agent/req_pending") {
+        return reply(202, { status: "pending", message: "Waiting for ada@example.com to approve code EFGH45." });
+      }
+      if (req.method === "GET" && url.pathname === "/v1/keys/agent/req_denied") {
+        return reply(403, { status: "denied", message: "ada@example.com said no. No key was made." });
+      }
+
       if (req.method === "GET" && url.pathname === "/v1/changes") {
         if (url.searchParams.get("since") === "empty") {
           return reply(200, { changes: [], next_after: 0, request_id: "r1" });
@@ -747,4 +870,177 @@ test("changes: no args, positional + flags, paragraph diff + metadata-only, empt
   r = await runCli(["changes", "--json"], { WIKIVECTORS_KEY: "wv_live_ok" });
   assert.equal(r.code, 0, r.err);
   assert.equal(JSON.parse(r.out).next_after, 2298383);
+});
+
+test("titles: prefix (preserving trailing space), --pattern, --sort, -n, --offset, Next page, empty, validation, missing key exit 2, --json", async () => {
+  calls = [];
+  let r = await runCli(["titles", "2026 in ", "-n", "2", "--sort", "newest", "--offset", "0"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].pathname, "/v1/titles");
+  assert.equal(calls[0].searchParams.prefix, "2026 in ");
+  assert.equal(calls[0].searchParams.limit, "2");
+  assert.equal(calls[0].searchParams.sort, "newest");
+  assert.equal(calls[0].searchParams.offset, "0");
+  assert.match(r.out, /\[1\] 2026 in film \(Overview of film events in 2026\)/);
+  assert.match(r.out, /  https:\/\/en\.wikipedia\.org\/wiki\/2026_in_film/);
+  assert.match(r.out, /\[2\] 2026 in music/);
+  assert.match(r.out, /Next page: --offset 2/);
+  assertCleanPlainText(r.out);
+
+  r = await runCli(["titles", "--pattern", "* in film", "-n", "5"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls.at(-1).searchParams.pattern, "* in film");
+
+  r = await runCli(["titles", "--prefix", "Empty"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /No matching titles\./);
+
+  r = await runCli(["titles", "2026 in ", "--pattern", "* in film"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /not both/);
+
+  r = await runCli(["titles"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+
+  r = await runCli(["titles", "2026 in ", "--sort", "bogus"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /popular, newest, or title/);
+
+  r = await runCli(["titles", "2026 in "]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /WIKIVECTORS_KEY/);
+
+  r = await runCli(["titles", "2026 in ", "--json"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(JSON.parse(r.out).titles.length, 2);
+
+  r = await runCli(["titles", "--help"]);
+  assert.equal(r.code, 0);
+  assert.match(r.out + r.err, /wikivectors titles/);
+});
+
+test("watches: list, add (--page, --prefix, --pattern, positional), delete/rm, validation, missing key exit 2, --json", async () => {
+  calls = [];
+  let r = await runCli(["watches"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].method, "GET");
+  assert.equal(calls[0].pathname, "/v1/watches");
+  assert.match(r.out, /\[12\] Ada Lovelace \(active\)/);
+  assert.match(r.out, /  -> https:\/\/example\.com\/hook/);
+  assert.match(r.out, /\[13\] prefix "2026 in " \(active\)/);
+  assert.match(r.out, /\[14\] pattern "\* in film" \(held\)/);
+  assertCleanPlainText(r.out);
+
+  r = await runCli(["watches", "list", "--json"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(JSON.parse(r.out).watches.length, 3);
+
+  r = await runCli(["watches", "add", "Ada Lovelace", "--callback", "https://example.com/hook"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls.at(-1).method, "POST");
+  assert.deepEqual(calls.at(-1).body, { page: "Ada Lovelace", callback_url: "https://example.com/hook" });
+  assert.match(r.out, /Watch 55 created for Ada Lovelace/);
+  assert.match(r.out, /Signing secret \(shown once\): whsec_test_secret_123/);
+  assertCleanPlainText(r.out);
+
+  r = await runCli(["watches", "add", "--prefix", "2026 in ", "--callback", "https://example.com/p"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(calls.at(-1).body, { prefix: "2026 in ", callback_url: "https://example.com/p" });
+
+  r = await runCli(["watches", "add", "--pattern", "* in film", "--callback", "https://example.com/g"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(calls.at(-1).body, { pattern: "* in film", callback_url: "https://example.com/g" });
+
+  r = await runCli(["watches", "delete", "12"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls.at(-1).method, "DELETE");
+  assert.equal(calls.at(-1).pathname, "/v1/watches/12");
+  assert.match(r.out, /Watch 12 deleted\./);
+
+  r = await runCli(["watches", "rm", "12", "--json"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(JSON.parse(r.out), { deleted: true, id: 12 });
+
+  r = await runCli(["watches", "delete", "999"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /no watch with that id/i);
+
+  r = await runCli(["watches", "add", "Ada Lovelace"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /--callback/);
+
+  r = await runCli(["watches", "add", "--page", "A", "--prefix", "B", "--callback", "https://example.com/h"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+
+  r = await runCli(["watches", "delete", "abc"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+
+  r = await runCli(["watches", "bogus"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+
+  r = await runCli(["watches"]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /WIKIVECTORS_KEY/);
+
+  r = await runCli(["watches", "--help"]);
+  assert.equal(r.code, 0);
+  assert.match(r.out + r.err, /wikivectors watches/);
+});
+
+test("get-key: blocking approval (no key needed, no NO_KEY_NOTE), --no-wait, --poll pending/denied/approved, validation, --json", async () => {
+  calls = [];
+  let r = await runCli(["get-key", "ada@example.com", "--app", "My Script"]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].method, "POST");
+  assert.equal(calls[0].pathname, "/v1/keys/agent");
+  assert.deepEqual(calls[0].body, { email: "ada@example.com", app: "My Script" });
+  assert.equal(r.out.trim(), "wv_live_issued_999");
+  assert.match(r.err, /ABCD23/);
+  assert.match(r.err, /WIKIVECTORS_KEY/);
+  assert.equal(r.err.includes("wv_live_issued_999"), false, "key must not appear in stderr");
+  assert.equal(r.err.includes("No key: free tries"), false, "get-key must not print NO_KEY_NOTE");
+
+  calls = [];
+  r = await runCli(["get-key", "ada@example.com", "--json"]);
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(JSON.parse(r.out), { status: "approved", key: "wv_live_issued_999" });
+
+  calls = [];
+  r = await runCli(["get-key", "ada@example.com", "--no-wait"]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls.length, 1);
+  assert.match(r.out, /Code: ABCD23/);
+  assert.match(r.out, /Request: req_tok_abc/);
+  assert.match(r.out, /--poll req_tok_abc/);
+  assertCleanPlainText(r.out);
+
+  r = await runCli(["get-key", "ada@example.com", "--no-wait", "--json"]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(JSON.parse(r.out).request, "req_tok_abc");
+
+  r = await runCli(["get-key", "--poll", "req_pending"]);
+  assert.equal(r.code, 1);
+  assert.equal(r.out, "");
+  assert.match(r.err, /EFGH45/);
+
+  r = await runCli(["get-key", "--poll", "req_pending", "--json"]);
+  assert.equal(r.code, 1);
+  assert.equal(JSON.parse(r.out).status, "pending");
+
+  r = await runCli(["get-key", "--poll", "req_denied"]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /said no/);
+
+  r = await runCli(["get-key"]);
+  assert.equal(r.code, 2);
+
+  r = await runCli(["get-key", "not-an-email"]);
+  assert.equal(r.code, 2);
+
+  r = await runCli(["get-key", "ada@example.com", "--poll", "req_tok_abc"]);
+  assert.equal(r.code, 2);
+
+  r = await runCli(["get-key", "--help"]);
+  assert.equal(r.code, 0);
+  assert.match(r.out + r.err, /wikivectors get-key/);
 });

@@ -1,12 +1,14 @@
 // Full terminal CLI for WikiVectors (`npx wikivectors <command>`).
 // Zero dependencies; works with WIKIVECTORS_KEY, WIKIVECTORS_API_KEY, --key,
 // or keyless free tries (`search` and `page`, 500 an hour).
-import { DEFAULT_BASE_URL, VERSION, WikiVectors, WikiVectorsError, _cleanApiKey, _envKey, _netReason } from "./index.js";
+import { DEFAULT_BASE_URL, VERSION, WikiVectors, WikiVectorsError, _cleanApiKey, _envKey, _netReason, requestKey } from "./index.js";
 
 const MAX_QUERIES = 5;
 const MAX_CHECKS = 10;
 const CHECK_TYPES = new Set(["yes_no", "choice", "number", "text"]);
 const IDENTIFY_KINDS = new Set(["person", "organization", "org", "company"]);
+const TITLE_SORTS = new Set(["popular", "newest", "title"]);
+const WATCH_DELETE_ACTIONS = new Set(["delete", "remove", "rm"]);
 const GET_KEY = "Get a free key (1,000 searches a month) at https://wikivectors.com/account, then set WIKIVECTORS_KEY.";
 const NO_KEY_NOTE = `(No key: free tries, 500 an hour. ${GET_KEY})`;
 
@@ -154,6 +156,64 @@ Options:
 
 ${GET_KEY}
 `,
+  titles: `List Wikipedia page titles by prefix or * wildcard pattern (needs a key).
+
+  npx wikivectors titles "2026 in " -n 10
+  npx wikivectors titles --pattern "* in film" --sort newest
+
+Options:
+  --prefix <text>          Match titles starting with prefix (trailing space counts)
+  --pattern <glob>         Match titles with * wildcards
+  --sort <order>           popular (default), newest, or title
+  -n, --limit <N>          How many titles (1-100, default 10)
+  --offset <N>             Skip this many titles (for paging)
+  --key <key>              API key (default: WIKIVECTORS_KEY)
+  --json                   Print JSON output
+  --quiet                  Suppress informational notes on stderr
+  -h, --help               Show this help
+
+${GET_KEY}
+`,
+  watches: `List, add, or delete page change webhook watches (needs a key).
+
+  npx wikivectors watches
+  npx wikivectors watches add "Ada Lovelace" --callback https://example.com/hook
+  npx wikivectors watches add --prefix "2026 in " --callback https://example.com/hook
+  npx wikivectors watches delete 12
+
+Subcommands:
+  list                     List active watches (default)
+  add [TITLE]              Create a watch (--page, --prefix, or --pattern + --callback)
+  delete <ID>              Stop a watch (aliases: remove, rm)
+
+Options:
+  --callback <url>         Public https:// webhook URL (for add)
+  --page <title>           Watch one Wikipedia page (for add)
+  --prefix <text>          Watch all pages starting with prefix (for add)
+  --pattern <glob>         Watch all pages matching * pattern (for add)
+  --key <key>              API key (default: WIKIVECTORS_KEY)
+  --json                   Print JSON output
+  --quiet                  Suppress informational notes on stderr
+  -h, --help               Show this help
+
+${GET_KEY}
+`,
+  "get-key": `Request a free WikiVectors API key (1,000 searches/month) via email approval.
+
+  npx wikivectors get-key you@example.com
+  npx wikivectors get-key you@example.com --app "My Script"
+  npx wikivectors get-key you@example.com --no-wait
+  npx wikivectors get-key --poll <request-id>
+
+Options:
+  --app <name>             App label shown in the approval email (default: WikiVectors CLI)
+  --wait <seconds>         Max seconds to wait for approval (default: 900)
+  --no-wait                Start the request and print code + --poll command immediately
+  --poll <request-id>      Check an in-progress request once
+  --json                   Print JSON output
+  --quiet                  Suppress informational notes on stderr
+  -h, --help               Show this help
+`,
 };
 
 const EXAMPLES = {
@@ -166,6 +226,9 @@ const EXAMPLES = {
   identify: '"Michael Jordan" --hint "professor"',
   similar: '"Ada Lovelace"',
   changes: '--prefix "2026 in "',
+  titles: '"2026 in "',
+  watches: 'add "Ada Lovelace" --callback https://example.com/hook',
+  "get-key": "ada@example.com",
 };
 
 function takeFlagValue(flag, argv, index) {
@@ -174,9 +237,9 @@ function takeFlagValue(flag, argv, index) {
   return { value: argv[index + 1], nextIndex: index + 1 };
 }
 
-function parseIntFlag(flag, raw, allowNegative = false) {
+function parseIntFlag(flag, raw, minValue = 1) {
   const n = Number(raw);
-  if (!Number.isInteger(n) || (!allowNegative && n < 1)) {
+  if (!Number.isInteger(n) || n < minValue) {
     throw new Error(`Invalid ${flag} value "${raw}".`);
   }
   return n;
@@ -190,6 +253,8 @@ function parseCmdArgs(cmd, argv) {
     options: [],
     words: [],
     limit: undefined,
+    offset: undefined,
+    sort: undefined,
     maxAgeDays: undefined,
     full: false,
     asOf: undefined,
@@ -200,10 +265,16 @@ function parseCmdArgs(cmd, argv) {
     kind: undefined,
     passageId: undefined,
     pages: [],
+    page: undefined,
     prefix: undefined,
     pattern: undefined,
+    callback: undefined,
     since: undefined,
     after: undefined,
+    app: "WikiVectors CLI",
+    wait: 900,
+    noWait: false,
+    poll: undefined,
     key: "",
     json: false,
     quiet: false,
@@ -263,7 +334,7 @@ function parseCmdArgs(cmd, argv) {
       if (a === "--csv") { opts.csv = true; continue; }
       if (a === "--rows" || a.startsWith("--rows=")) {
         const { value, nextIndex } = takeFlagValue(a, argv, i);
-        opts.rows = parseIntFlag("--rows", value, true);
+        opts.rows = parseIntFlag("--rows", value, -1);
         i = nextIndex;
         continue;
       }
@@ -360,13 +431,99 @@ function parseCmdArgs(cmd, argv) {
       }
       if (a === "--after" || a.startsWith("--after=")) {
         const { value, nextIndex } = takeFlagValue(a, argv, i);
-        opts.after = parseIntFlag("--after", value, true);
+        opts.after = parseIntFlag("--after", value, 0);
         i = nextIndex;
         continue;
       }
       if (a === "-n" || a === "--limit" || a.startsWith("--limit=")) {
         const { value, nextIndex } = takeFlagValue(a, argv, i);
         opts.limit = parseIntFlag("--limit", value);
+        i = nextIndex;
+        continue;
+      }
+    }
+
+    if (cmd === "titles") {
+      if (a === "--prefix" || a.startsWith("--prefix=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.prefix = value;
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--pattern" || a.startsWith("--pattern=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.pattern = value;
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--sort" || a.startsWith("--sort=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        const s = value.trim().toLowerCase();
+        if (!TITLE_SORTS.has(s)) throw new Error(`Invalid --sort "${value}". Use popular, newest, or title.`);
+        opts.sort = s;
+        i = nextIndex;
+        continue;
+      }
+      if (a === "-n" || a === "--limit" || a.startsWith("--limit=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.limit = parseIntFlag("--limit", value);
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--offset" || a.startsWith("--offset=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.offset = parseIntFlag("--offset", value, 0);
+        i = nextIndex;
+        continue;
+      }
+    }
+
+    if (cmd === "watches") {
+      if (a === "--callback" || a.startsWith("--callback=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.callback = value.trim();
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--page" || a.startsWith("--page=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.page = value.trim();
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--prefix" || a.startsWith("--prefix=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.prefix = value;
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--pattern" || a.startsWith("--pattern=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.pattern = value;
+        i = nextIndex;
+        continue;
+      }
+    }
+
+    if (cmd === "get-key") {
+      if (a === "--app" || a.startsWith("--app=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        if (!value || !value.trim()) throw new Error("--app requires a name.");
+        opts.app = value.trim();
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--wait" || a.startsWith("--wait=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.wait = parseIntFlag("--wait", value);
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--no-wait") { opts.noWait = true; continue; }
+      if (a === "--poll" || a.startsWith("--poll=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        if (!value || !value.trim()) throw new Error("--poll requires a request id.");
+        opts.poll = value.trim();
         i = nextIndex;
         continue;
       }
@@ -638,6 +795,65 @@ export function formatChanges(r) {
   return body;
 }
 
+export function formatTitles(r) {
+  const items = r?.titles || [];
+  if (!items.length) return "No matching titles.";
+  const lines = items.map((t, idx) => {
+    const desc = t.description ? ` (${t.description})` : "";
+    const link = t.url || "";
+    return link ? `[${idx + 1}] ${t.title || ""}${desc}\n  ${link}` : `[${idx + 1}] ${t.title || ""}${desc}`;
+  });
+  let body = lines.join("\n\n");
+  if (r?.more && r?.next_offset !== undefined) body += `\n\nNext page: --offset ${r.next_offset}`;
+  return body;
+}
+
+function watchTarget(w) {
+  if (w.title) return w.title;
+  if (w.prefix) return `prefix "${w.prefix}"`;
+  if (w.pattern) return `pattern "${w.pattern}"`;
+  return `page ${w.page_id || ""}`.trim();
+}
+
+export function formatWatches(r) {
+  const list = r?.watches || [];
+  if (!list.length) return "No watches.";
+  return list
+    .map((w) => {
+      const lines = [`[${w.id}] ${watchTarget(w)} (${w.status || "active"})`, `  -> ${w.callback_url || ""}`];
+      if (w.last_sent_at) lines.push(`  last sent ${String(w.last_sent_at).slice(0, 19).replace("T", " ")}`);
+      if (w.failing_since) lines.push(`  failing since ${String(w.failing_since).slice(0, 19).replace("T", " ")}`);
+      return lines.join("\n");
+    })
+    .join("\n\n");
+}
+
+export function formatWatchCreated(r) {
+  const w = r?.watch || r || {};
+  const lines = [`Watch ${w.id} created for ${watchTarget(w)} (${w.status || "active"})`, `  -> ${w.callback_url || ""}`];
+  if (w.secret) lines.push(`  Signing secret (shown once): ${w.secret}`);
+  return lines.join("\n");
+}
+
+async function agentKeyHttp(method, url, body, raw = false) {
+  const headers = { Accept: "application/json", "User-Agent": `wikivectors-js/${VERSION}` };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(url, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(30000),
+  });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { json = null; }
+  if (res.ok || (raw && json && typeof json === "object" && json.status)) {
+    return { status: res.status, json };
+  }
+  const err = json?.error || {};
+  throw new WikiVectorsError(res.status, err.code || "http_error", err.message || json?.message || text.slice(0, 200) || res.statusText);
+}
+
 export function cliErrorMessage(e, text) {
   const msg = e.detail || e.message;
   if (e.code === "page_not_found") {
@@ -664,7 +880,10 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
 
   const queries = cmd === "search" ? resolveList(opts.queries, opts.words) : null;
   const claims = cmd === "check" ? resolveList(opts.claims, opts.words) : null;
-  const text = queries ? queries[0] || "" : claims ? claims[0] || "" : opts.words.join(" ").trim();
+  const rawJoined = opts.words.join(" ");
+  const text = queries ? queries[0] || "" : claims ? claims[0] || "" : rawJoined.trim();
+  const base = (env.WIKIVECTORS_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
+
   if (cmd === "search" && queries.length > MAX_QUERIES) {
     stderr.write(`wikivectors search: at most ${MAX_QUERIES} queries at once (got ${queries.length}).\n`);
     return 2;
@@ -691,17 +910,145 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
       stderr.write(`wikivectors similar: say which page or pass --passage-id N, e.g. npx wikivectors similar ${EXAMPLES.similar}\n`);
       return 2;
     }
+  } else if (cmd === "titles") {
+    const posPrefix = opts.words.some((w) => w.trim()) ? rawJoined : undefined;
+    const prefix = opts.prefix !== undefined ? opts.prefix : posPrefix;
+    if (opts.prefix !== undefined && posPrefix !== undefined) {
+      stderr.write("wikivectors titles: pass a prefix once (positional or --prefix), not both.\n");
+      return 2;
+    }
+    if (prefix !== undefined && opts.pattern !== undefined) {
+      stderr.write("wikivectors titles: pass a prefix or --pattern, not both.\n");
+      return 2;
+    }
+    if ((prefix === undefined || !prefix.trim()) && (opts.pattern === undefined || !opts.pattern.trim())) {
+      stderr.write(`wikivectors titles: say a prefix or --pattern, e.g. npx wikivectors titles ${EXAMPLES.titles}\n`);
+      return 2;
+    }
+    opts.resolvedPrefix = prefix;
+  } else if (cmd === "watches") {
+    const sub = opts.words[0] ? opts.words[0].toLowerCase() : "list";
+    opts.watchSub = sub;
+    if (sub === "list") {
+      if (opts.words.length > 1 || opts.callback || opts.page || opts.prefix !== undefined || opts.pattern !== undefined) {
+        stderr.write("wikivectors watches list: takes no target or --callback flags. For adding, use `npx wikivectors watches add ...`.\n");
+        return 2;
+      }
+    } else if (sub === "add") {
+      const rest = opts.words.slice(1).join(" ").trim();
+      const page = opts.page || (rest || undefined);
+      if (opts.page && rest) {
+        stderr.write("wikivectors watches add: pass the page title once (positional or --page), not both.\n");
+        return 2;
+      }
+      const targets = [page, opts.prefix, opts.pattern].filter((v) => v !== undefined && v !== "");
+      if (targets.length !== 1) {
+        stderr.write("wikivectors watches add: pass exactly one of --page, --prefix, or --pattern.\n");
+        return 2;
+      }
+      if (!opts.callback) {
+        stderr.write("wikivectors watches add: pass --callback <https://url>.\n");
+        return 2;
+      }
+      opts.resolvedPage = page;
+    } else if (WATCH_DELETE_ACTIONS.has(sub)) {
+      const idStr = opts.words[1];
+      if (opts.words.length !== 2 || !/^\d+$/.test(idStr) || Number(idStr) < 1) {
+        stderr.write("wikivectors watches delete: pass a numeric watch ID, e.g. npx wikivectors watches delete 12\n");
+        return 2;
+      }
+      opts.watchId = Number(idStr);
+    } else {
+      stderr.write(`wikivectors watches: unknown subcommand "${opts.words[0]}". Use list, add, or delete.\n`);
+      return 2;
+    }
+  } else if (cmd === "get-key") {
+    if (opts.poll && text) {
+      stderr.write("wikivectors get-key: pass either an email address or --poll <request>, not both.\n");
+      return 2;
+    }
+    if (opts.poll && opts.noWait) {
+      stderr.write("wikivectors get-key: pass either --no-wait or --poll <request>, not both.\n");
+      return 2;
+    }
+    if (!opts.poll) {
+      if (!text) {
+        stderr.write(`wikivectors get-key: say your email address, e.g. npx wikivectors get-key ${EXAMPLES["get-key"]}\n`);
+        return 2;
+      }
+      if (!text.includes("@")) {
+        stderr.write(`wikivectors get-key: enter a valid email address, e.g. npx wikivectors get-key ${EXAMPLES["get-key"]}\n`);
+        return 2;
+      }
+    }
   } else if (cmd !== "changes" && !text) {
     const what = cmd === "search" || cmd === "answer" ? "what to look for" : cmd === "identify" ? "what name to look up" : "which page";
     stderr.write(`wikivectors ${cmd}: say ${what}, e.g. npx wikivectors ${cmd} ${EXAMPLES[cmd]}\n`);
     return 2;
   }
 
+  if (cmd === "get-key") {
+    try {
+      if (opts.noWait) {
+        const { json: start } = await agentKeyHttp("POST", `${base}/v1/keys/agent`, { email: text, app: opts.app });
+        if (opts.json) {
+          stdout.write(JSON.stringify(start, null, 2) + "\n");
+        } else {
+          stdout.write(
+            `Code: ${start.code}\nRequest: ${start.request}\n` +
+            `Check your email and approve code ${start.code}, then run:\n  npx wikivectors get-key --poll ${start.request}\n`
+          );
+        }
+        return 0;
+      }
+      if (opts.poll) {
+        const { json } = await agentKeyHttp("GET", `${base}/v1/keys/agent/${encodeURIComponent(opts.poll)}`, undefined, true);
+        if (json?.status === "approved" && json.key) {
+          if (opts.json) {
+            stdout.write(JSON.stringify(json, null, 2) + "\n");
+          } else {
+            stdout.write(json.key + "\n");
+            if (!opts.quiet) {
+              stderr.write('Key ready (1,000 free searches a month). Set it with:\n  export WIKIVECTORS_KEY="<key printed above>"\n');
+            }
+          }
+          return 0;
+        }
+        if (opts.json && json) {
+          stdout.write(JSON.stringify(json, null, 2) + "\n");
+        } else {
+          stderr.write(`wikivectors get-key: ${json?.message || "No key was made."}\n`);
+        }
+        return 1;
+      }
+      const issued = await requestKey(text, opts.app, {
+        baseUrl: base,
+        wait: opts.wait,
+        onCode: (code, msg) => stderr.write((msg || `Check your email and approve code ${code}.`) + "\n"),
+      });
+      if (opts.json) {
+        stdout.write(JSON.stringify({ status: "approved", key: issued }, null, 2) + "\n");
+      } else {
+        stdout.write(issued + "\n");
+        if (!opts.quiet) {
+          stderr.write('Key ready (1,000 free searches a month). Set it with:\n  export WIKIVECTORS_KEY="<key printed above>"\n');
+        }
+      }
+      return 0;
+    } catch (e) {
+      if (e instanceof WikiVectorsError) {
+        stderr.write(`wikivectors: ${cliErrorMessage(e, text)}\n`);
+      } else {
+        stderr.write(`wikivectors: could not reach ${base}: ${_netReason(e)}\n`);
+      }
+      return 1;
+    }
+  }
+
   const key = resolveKey(opts.key, env);
-  const base = (env.WIKIVECTORS_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
 
   if (!key) {
-    if (["answer", "check", "facts", "tables", "identify", "similar", "changes"].includes(cmd)) {
+    if (["answer", "check", "facts", "tables", "identify", "similar", "changes", "titles", "watches"].includes(cmd)) {
       stderr.write(`wikivectors ${cmd} needs a key. ${GET_KEY}\n`);
       return 2;
     }
@@ -774,6 +1121,27 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
       if (opts.after !== undefined) chgOpts.after = opts.after;
       if (opts.limit !== undefined) chgOpts.limit = opts.limit;
       data = await wv.changes(chgOpts);
+    } else if (cmd === "titles") {
+      const titleOpts = {};
+      if (opts.resolvedPrefix !== undefined) titleOpts.prefix = opts.resolvedPrefix;
+      if (opts.pattern !== undefined) titleOpts.pattern = opts.pattern;
+      if (opts.sort !== undefined) titleOpts.sort = opts.sort;
+      if (opts.limit !== undefined) titleOpts.limit = opts.limit;
+      if (opts.offset !== undefined) titleOpts.offset = opts.offset;
+      data = await wv.titles(titleOpts);
+    } else if (cmd === "watches") {
+      if (opts.watchSub === "list") {
+        data = await wv.watches();
+      } else if (opts.watchSub === "add") {
+        const wOpts = { callbackUrl: opts.callback };
+        if (opts.resolvedPage !== undefined) wOpts.page = opts.resolvedPage;
+        if (opts.prefix !== undefined) wOpts.prefix = opts.prefix;
+        if (opts.pattern !== undefined) wOpts.pattern = opts.pattern;
+        data = await wv.watch(wOpts);
+      } else {
+        await wv.unwatch(opts.watchId);
+        data = { deleted: true, id: opts.watchId };
+      }
     }
   } catch (e) {
     if (e instanceof WikiVectorsError) {
@@ -822,6 +1190,16 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
     stdout.write(formatSimilar(data) + "\n");
   } else if (cmd === "changes") {
     stdout.write(formatChanges(data) + "\n");
+  } else if (cmd === "titles") {
+    stdout.write(formatTitles(data) + "\n");
+  } else if (cmd === "watches") {
+    if (opts.watchSub === "list") {
+      stdout.write(formatWatches(data) + "\n");
+    } else if (opts.watchSub === "add") {
+      stdout.write(formatWatchCreated(data) + "\n");
+    } else {
+      stdout.write(`Watch ${opts.watchId} deleted.\n`);
+    }
   }
 
   if (!key && !opts.quiet && stdout.isTTY) {

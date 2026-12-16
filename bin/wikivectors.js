@@ -11,6 +11,9 @@
 //   npx wikivectors identify "Michael Jordan"  # disambiguate a name (needs WIKIVECTORS_KEY)
 //   npx wikivectors similar "Ada Lovelace"     # pages like a page or passage (needs WIKIVECTORS_KEY)
 //   npx wikivectors changes --prefix "2026 in" # recent Wikipedia edits (needs WIKIVECTORS_KEY)
+//   npx wikivectors titles "2026 in "          # list page titles by prefix/pattern (needs WIKIVECTORS_KEY)
+//   npx wikivectors watches                    # list, add, or delete page change watches (needs WIKIVECTORS_KEY)
+//   npx wikivectors get-key you@example.com    # request an API key via email approval (no key needed)
 //   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors [mcp]  # stdio MCP server for apps
 //
 // With no key, search and page still run as free tries (500 an hour).
@@ -31,6 +34,9 @@ const HELP = `WikiVectors CLI and MCP server (stdio). Fresh English Wikipedia fo
   npx wikivectors identify "Michael Jordan" --hint "professor"
   npx wikivectors similar "Ada Lovelace"
   npx wikivectors changes --prefix "2026 in "
+  npx wikivectors titles "2026 in "
+  npx wikivectors watches
+  npx wikivectors get-key ada@example.com
   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors mcp
 
 Commands:
@@ -48,6 +54,9 @@ Commands:
   identify  Resolve which Wikipedia page a name means (needs a key).
   similar   Find Wikipedia pages most like a page or passage (needs a key).
   changes   List recent Wikipedia edits applied to our index (needs a key).
+  titles    List Wikipedia page titles by prefix or * pattern (needs a key).
+  watches   List, add, or delete page change webhook watches (needs a key).
+  get-key   Request a free API key by email approval without a browser.
   mcp       Run the stdio MCP server (same as running with no command):
             npx, args ["-y", "wikivectors"], env WIKIVECTORS_KEY.
 
@@ -72,9 +81,8 @@ Free key (1,000 searches/month): https://wikivectors.com/account
 Docs: https://wikivectors.com/docs/mcp
 `;
 
-const CLI_COMMANDS = new Set(["search", "answer", "check", "page", "facts", "tables", "identify", "similar", "changes"]);
+const CLI_COMMANDS = new Set(["search", "answer", "check", "page", "facts", "tables", "identify", "similar", "changes", "titles", "watches", "get-key"]);
 const ALL_COMMANDS = new Set(["init", "mcp", ...CLI_COMMANDS]);
-const API_ONLY = new Set(["titles", "watches"]);
 
 const rawArgv = process.argv.slice(2);
 const front = [];
@@ -146,13 +154,9 @@ if (cmd === "mcp") {
 } else {
   const words = argv.filter((a) => !a.startsWith("-"));
   if (words.length) {
-    const first = words[0].toLowerCase();
-    const apiNote = API_ONLY.has(first)
-      ? `The command line has no "${first}" command: in JS use wv.${first}(...), see https://wikivectors.com/docs#${first}\n`
-      : `Unknown command "${words[0]}".\n`;
     const tip =
-      apiNote +
-      "Available commands: init, search, answer, check, page, facts, tables, identify, similar, changes, mcp.\n" +
+      `Unknown command "${words[0]}".\n` +
+      "Available commands: init, search, answer, check, page, facts, tables, identify, similar, changes, titles, watches, get-key, mcp.\n" +
       "See `npx wikivectors --help` for examples.\n";
     if (atTerminal) {
       process.stderr.write(tip);
