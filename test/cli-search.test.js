@@ -130,3 +130,23 @@ test("cli search reads WIKIVECTORS_API_KEY fallback, prefers WIKIVECTORS_KEY, an
   assert.equal(r.code, 0, r.err);
   assert.equal(calls[0].auth, "Bearer wv_live_primary");
 });
+
+test("cli search passes --no-rerank and --one-per-page in keyed and keyless modes and documents them in --help", async () => {
+  calls = [];
+  let r = await runSearch(["capital of Australia", "-n", "5", "--no-rerank", "--one-per-page", "--quiet"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].path, "/v1/search");
+  assert.deepEqual(calls[0].body, { query: "capital of Australia", limit: 5, rerank: false, one_per_page: true });
+
+  calls = [];
+  r = await runSearch(["capital of Australia", "--no-rerank", "--one-per-page", "--quiet"]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].path, "/mcp");
+  assert.equal(calls[0].keyless, "1");
+  assert.deepEqual(calls[0].body.params.arguments, { query: "capital of Australia", rerank: false, one_per_page: true });
+
+  r = await runSearch(["--help"]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /--no-rerank/);
+  assert.match(r.out, /--one-per-page/);
+});

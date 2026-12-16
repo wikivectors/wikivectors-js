@@ -17,12 +17,15 @@ const COMMAND_HELP = {
 
   npx wikivectors search "who won the 2026 FIFA World Cup"
   npx wikivectors search "who invented Python" "when was Ada Lovelace born"
+  npx wikivectors search "capital of Australia" --no-rerank --one-per-page -n 5
   npx wikivectors search -q "Tokyo" -q "Paris" -n 3
 
 Options:
   -q, --query <text>       Add a query (repeatable, up to 5)
   -n, --limit <N>          Paragraphs per query (1-20; 5 without a key)
   --max-age-days <N>       Only pages edited in the last N days
+  --no-rerank              Skip neural reranking for faster hybrid results
+  --one-per-page           Keep only the top passage per Wikipedia page
   --key <key>              API key (default: WIKIVECTORS_KEY)
   --json                   Print JSON output
   --quiet                  Suppress informational notes on stderr
@@ -256,6 +259,8 @@ function parseCmdArgs(cmd, argv) {
     offset: undefined,
     sort: undefined,
     maxAgeDays: undefined,
+    noRerank: false,
+    onePerPage: false,
     full: false,
     asOf: undefined,
     rows: 20,
@@ -315,6 +320,8 @@ function parseCmdArgs(cmd, argv) {
         i = nextIndex;
         continue;
       }
+      if (a === "--no-rerank") { opts.noRerank = true; continue; }
+      if (a === "--one-per-page") { opts.onePerPage = true; continue; }
     }
 
     if (cmd === "page" && a === "--full") {
@@ -1066,6 +1073,8 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
       const searchOpts = {};
       if (opts.limit !== undefined) searchOpts.limit = opts.limit;
       if (opts.maxAgeDays !== undefined) searchOpts.maxAgeDays = opts.maxAgeDays;
+      if (opts.noRerank) searchOpts.rerank = false;
+      if (opts.onePerPage) searchOpts.onePerPage = true;
       const batches = await Promise.all(
         queries.map(async (q) => ({
           query: q,
@@ -1075,6 +1084,8 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
               query: q,
               ...(opts.limit !== undefined ? { limit: opts.limit } : {}),
               ...(opts.maxAgeDays !== undefined ? { max_age_days: opts.maxAgeDays } : {}),
+              ...(opts.noRerank ? { rerank: false } : {}),
+              ...(opts.onePerPage ? { one_per_page: true } : {}),
             })).results || [],
         }))
       );

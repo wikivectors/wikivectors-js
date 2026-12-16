@@ -106,6 +106,10 @@ export declare class WikiVectors {
     maxAgeDays?: number;
     /** Drop matches under this score (0 to 1). */
     minMatch?: number;
+    /** Set false to skip neural reranking (~200-400 ms faster) and return hybrid search results directly with match: null (default true). */
+    rerank?: boolean;
+    /** Set true to keep only the highest-ranked passage per Wikipedia page (default false). */
+    onePerPage?: boolean;
   }): Promise<Passage[]>;
   /** A short answer that cites its paragraphs, or answered: false (POST /v1/answer). */
   answer(query: string, options?: { options?: Json }): Promise<Json>;

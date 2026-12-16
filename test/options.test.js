@@ -10,6 +10,7 @@ const says = (fn, re) => assert.rejects(async () => fn(), (e) => e instanceof Ty
 test("snake_case options name their camelCase twin", async () => {
   await says(() => wv.search("Tokyo", { max_age_days: 3 }), /search\(\) has no option "max_age_days"\. Did you mean maxAgeDays\?/);
   await says(() => wv.search("Tokyo", { min_match: 0.5 }), /Did you mean minMatch\?/);
+  await says(() => wv.search("Tokyo", { one_per_page: true }), /Did you mean onePerPage\?/);
   await says(() => wv.facts("Tokyo", { as_of: "2020-01-01" }), /facts\(\) has no option "as_of"\. Did you mean asOf\?/);
   await says(() => wv.pages(["Tokyo"], { as_of: "2020-01-01" }), /Did you mean asOf\?/);
   await says(() => wv.pages(null, { wikidata_ids: ["Q42"] }), /Did you mean wikidataIds\?/);

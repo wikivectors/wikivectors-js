@@ -44,6 +44,7 @@ Search, get cited answers, fact-check claims, look up pages, read infobox facts,
 npx wikivectors get-key you@example.com
 npx wikivectors search "who won the 2026 FIFA World Cup" -n 1
 npx wikivectors search "who invented Python" "when was Ada Lovelace born" -n 1
+npx wikivectors search "capital of Australia" --no-rerank --one-per-page -n 5
 npx wikivectors search -q "Tokyo" -q "Paris" --json
 npx wikivectors page "Ada Lovelace"
 npx wikivectors answer "when was Ada Lovelace born"
@@ -77,6 +78,7 @@ for (const p of await wv.search("who won the 2026 FIFA World Cup", { limit: 3 })
 
 ```js
 await wv.search("who is the manager of Arsenal", { maxAgeDays: 30 }); // only pages edited in the last 30 days
+await wv.search("capital of Australia", { limit: 5, rerank: false, onePerPage: true }); // faster hybrid, 1 per page
 await wv.answer("who won the 2026 FIFA World Cup");        // short answer + sources, or answered: false
 await wv.checks({ alive: "Is Ada Lovelace alive?" }, { type: "yes_no" }); // many typed questions in one call, each cited
 await wv.checks([{ name: "born", question: "Year Ada Lovelace was born?", type: "number" }]); // value 1815
