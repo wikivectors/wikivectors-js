@@ -192,14 +192,18 @@ function runArgs(args, env = {}, input = null) {
 }
 
 test("an unsupported command word in a terminal explains the CLI and MCP options", async () => {
-  const r = await runArgs(["similar", "Tokyo"], { WIKIVECTORS_ASSUME_TTY: "1" });
+  const r = await runArgs(["titles", "Tokyo"], { WIKIVECTORS_ASSUME_TTY: "1" });
   assert.equal(r.code, 2);
   assert.equal(r.out, "");
-  assert.match(r.err, /wv\.similar/);
+  assert.match(r.err, /wv\.titles/);
   assert.match(r.err, /answer/);
+  assert.match(r.err, /check/);
   assert.match(r.err, /page/);
   assert.match(r.err, /facts/);
   assert.match(r.err, /tables/);
+  assert.match(r.err, /identify/);
+  assert.match(r.err, /similar/);
+  assert.match(r.err, /changes/);
   assert.match(r.err, /mcp/);
   assert.match(r.err, /--help/);
 });

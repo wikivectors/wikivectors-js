@@ -38,7 +38,7 @@ npx wikivectors init --dry-run       # preview changes without writing files
 npx wikivectors init --keyless       # free tries (500/hr, no login)
 ```
 
-Search, get cited answers, look up pages, read infobox facts, and export tables right from your terminal (`search` and `page` work without a key, 500/hr; `answer`, `facts`, `tables`, and `page --full` use `WIKIVECTORS_KEY`):
+Search, get cited answers, fact-check claims, look up pages, read infobox facts, export tables, disambiguate names, find similar pages, and follow live edits right from your terminal (`search` and `page` work without a key, 500/hr; `answer`, `check`, `facts`, `tables`, `identify`, `similar`, `changes`, and `page --full` / `--as-of` use `WIKIVECTORS_KEY`):
 
 ```bash
 npx wikivectors search "who won the 2026 FIFA World Cup" -n 1
@@ -46,10 +46,14 @@ npx wikivectors search "who invented Python" "when was Ada Lovelace born" -n 1
 npx wikivectors search -q "Tokyo" -q "Paris" --json
 npx wikivectors page "Ada Lovelace"
 npx wikivectors answer "when was Ada Lovelace born"
+npx wikivectors check "Ada Lovelace was born in 1815" "The Eiffel Tower is in Lyon"
 npx wikivectors facts Tokyo
 npx wikivectors facts "Joe Biden" --as-of 2020-06-01
 npx wikivectors tables "List of tallest buildings" --rows 10
 npx wikivectors tables Tokyo --table 1 --csv > tokyo.csv
+npx wikivectors identify "Michael Jordan" --hint "professor"
+npx wikivectors similar "Ada Lovelace" -n 5
+npx wikivectors changes --prefix "2026 in " -n 10
 npx wikivectors mcp                  # stdio MCP server
 ```
 

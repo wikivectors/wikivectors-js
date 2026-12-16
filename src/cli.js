@@ -4,6 +4,9 @@
 import { DEFAULT_BASE_URL, VERSION, WikiVectors, WikiVectorsError, _cleanApiKey, _envKey, _netReason } from "./index.js";
 
 const MAX_QUERIES = 5;
+const MAX_CHECKS = 10;
+const CHECK_TYPES = new Set(["yes_no", "choice", "number", "text"]);
+const IDENTIFY_KINDS = new Set(["person", "organization", "org", "company"]);
 const GET_KEY = "Get a free key (1,000 searches a month) at https://wikivectors.com/account, then set WIKIVECTORS_KEY.";
 const NO_KEY_NOTE = `(No key: free tries, 500 an hour. ${GET_KEY})`;
 
@@ -30,6 +33,23 @@ With no key, search works as free tries (500/hour). ${GET_KEY}
   npx wikivectors answer "who designed the Eiffel Tower"
 
 Options:
+  --key <key>              API key (default: WIKIVECTORS_KEY)
+  --json                   Print JSON output
+  --quiet                  Suppress informational notes on stderr
+  -h, --help               Show this help
+
+${GET_KEY}
+`,
+  check: `Check 1-10 claims against current English Wikipedia in parallel (needs a key).
+
+  npx wikivectors check "Ada Lovelace was born in 1815"
+  npx wikivectors check "Ada Lovelace was born in 1815" "The Eiffel Tower is in Lyon"
+  npx wikivectors check -c "Eiffel Tower completion year" --type number
+
+Options:
+  -c, --claim <text>       Add a claim to check (repeatable, up to 10)
+  --type <type>            yes_no (default), choice, number, or text
+  --option <text>          Choice option (repeatable, for --type choice)
   --key <key>              API key (default: WIKIVECTORS_KEY)
   --json                   Print JSON output
   --quiet                  Suppress informational notes on stderr
@@ -84,14 +104,68 @@ Options:
 
 ${GET_KEY}
 `,
+  identify: `Find which Wikipedia page a name means (needs a key).
+
+  npx wikivectors identify "Michael Jordan" --hint "machine learning professor"
+  npx wikivectors identify "Apple" --kind organization
+
+Options:
+  --hint <text>            Context clue to disambiguate the name
+  --kind <kind>            Narrow to person or organization
+  --key <key>              API key (default: WIKIVECTORS_KEY)
+  --json                   Print JSON output
+  --quiet                  Suppress informational notes on stderr
+  -h, --help               Show this help
+
+${GET_KEY}
+`,
+  similar: `Find Wikipedia pages most like a page or passage by meaning (needs a key).
+
+  npx wikivectors similar "Ada Lovelace" -n 5
+  npx wikivectors similar --passage-id 42 -n 3
+
+Options:
+  --passage-id <N>         passage_id from a search result instead of a title
+  -n, --limit <N>          How many similar pages (1-20)
+  --key <key>              API key (default: WIKIVECTORS_KEY)
+  --json                   Print JSON output
+  --quiet                  Suppress informational notes on stderr
+  -h, --help               Show this help
+
+${GET_KEY}
+`,
+  changes: `List recent Wikipedia edits in our index (needs a key).
+
+  npx wikivectors changes
+  npx wikivectors changes --prefix "2026 in " -n 10
+  npx wikivectors changes --page "Ada Lovelace" --page "Tokyo"
+
+Options:
+  --page <title>           Watch a specific page title (repeatable, up to 50)
+  --prefix <text>          Match titles starting with prefix
+  --pattern <glob>         Match titles with * wildcards
+  --since <time>           Changes since RFC3339 timestamp or YYYY-MM-DD
+  --after <id>             Page on after a change_id (next_after)
+  -n, --limit <N>          How many changes (1-500, default 100)
+  --key <key>              API key (default: WIKIVECTORS_KEY)
+  --json                   Print JSON output
+  --quiet                  Suppress informational notes on stderr
+  -h, --help               Show this help
+
+${GET_KEY}
+`,
 };
 
 const EXAMPLES = {
   search: '"who designed the Eiffel Tower"',
   answer: '"who designed the Eiffel Tower"',
+  check: '"Ada Lovelace was born in 1815"',
   page: '"Ada Lovelace"',
   facts: "Tokyo",
   tables: '"List of tallest buildings"',
+  identify: '"Michael Jordan" --hint "professor"',
+  similar: '"Ada Lovelace"',
+  changes: '--prefix "2026 in "',
 };
 
 function takeFlagValue(flag, argv, index) {
@@ -111,6 +185,9 @@ function parseIntFlag(flag, raw, allowNegative = false) {
 function parseCmdArgs(cmd, argv) {
   const opts = {
     queries: [],
+    claims: [],
+    checkType: "yes_no",
+    options: [],
     words: [],
     limit: undefined,
     maxAgeDays: undefined,
@@ -119,6 +196,14 @@ function parseCmdArgs(cmd, argv) {
     rows: 20,
     table: undefined,
     csv: false,
+    hint: undefined,
+    kind: undefined,
+    passageId: undefined,
+    pages: [],
+    prefix: undefined,
+    pattern: undefined,
+    since: undefined,
+    after: undefined,
     key: "",
     json: false,
     quiet: false,
@@ -190,6 +275,103 @@ function parseCmdArgs(cmd, argv) {
       }
     }
 
+    if (cmd === "check") {
+      if (a === "-c" || a === "--claim" || a.startsWith("--claim=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        if (!value || !value.trim()) throw new Error("--claim requires a claim string.");
+        opts.claims.push(value.trim());
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--type" || a.startsWith("--type=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        const t = value.trim();
+        if (!CHECK_TYPES.has(t)) throw new Error(`Invalid --type "${t}". Use yes_no, choice, number, or text.`);
+        opts.checkType = t;
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--option" || a.startsWith("--option=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        if (!value || !value.trim()) throw new Error("--option requires a choice value.");
+        opts.options.push(value.trim());
+        i = nextIndex;
+        continue;
+      }
+    }
+
+    if (cmd === "identify") {
+      if (a === "--hint" || a.startsWith("--hint=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.hint = value.trim();
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--kind" || a.startsWith("--kind=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        const k = value.trim().toLowerCase();
+        if (!IDENTIFY_KINDS.has(k)) throw new Error(`Invalid --kind "${value}". Use person or organization.`);
+        opts.kind = k;
+        i = nextIndex;
+        continue;
+      }
+    }
+
+    if (cmd === "similar") {
+      if (a === "-n" || a === "--limit" || a.startsWith("--limit=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.limit = parseIntFlag("--limit", value);
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--passage-id" || a.startsWith("--passage-id=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.passageId = parseIntFlag("--passage-id", value);
+        i = nextIndex;
+        continue;
+      }
+    }
+
+    if (cmd === "changes") {
+      if (a === "--page" || a.startsWith("--page=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        if (!value || !value.trim()) throw new Error("--page requires a title.");
+        opts.pages.push(value.trim());
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--prefix" || a.startsWith("--prefix=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.prefix = value;
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--pattern" || a.startsWith("--pattern=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.pattern = value;
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--since" || a.startsWith("--since=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.since = value.trim();
+        i = nextIndex;
+        continue;
+      }
+      if (a === "--after" || a.startsWith("--after=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.after = parseIntFlag("--after", value, true);
+        i = nextIndex;
+        continue;
+      }
+      if (a === "-n" || a === "--limit" || a.startsWith("--limit=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.limit = parseIntFlag("--limit", value);
+        i = nextIndex;
+        continue;
+      }
+    }
+
     if (a.startsWith("-")) {
       throw new Error(`Unknown option "${a}". See \`npx wikivectors ${cmd} --help\`.`);
     }
@@ -198,13 +380,13 @@ function parseCmdArgs(cmd, argv) {
   return opts;
 }
 
-function resolveQueries(opts) {
-  const out = [...opts.queries];
-  if (opts.words.length) {
-    if (opts.queries.length === 0 && opts.words.length >= 2 && opts.words.every((w) => /\s/.test(w.trim()))) {
-      for (const w of opts.words) out.push(w.trim());
+function resolveList(flagItems, words) {
+  const out = [...flagItems];
+  if (words.length) {
+    if (flagItems.length === 0 && words.length >= 2 && words.every((w) => /\s/.test(w.trim()))) {
+      for (const w of words) out.push(w.trim());
     } else {
-      const joined = opts.words.join(" ").trim();
+      const joined = words.join(" ").trim();
       if (joined) out.push(joined);
     }
   }
@@ -359,6 +541,103 @@ export function formatTables(t, maxRows = 20) {
   return out.join("\n\n");
 }
 
+export function formatChecks(r) {
+  const checks = r?.checks || [];
+  if (!checks.length) return "No checks.";
+  return checks
+    .map((c, idx) => {
+      let verdict;
+      if (!c.answered) {
+        verdict = c.no_answer_reason ? `No answer (${c.no_answer_reason})` : "No answer";
+      } else if (typeof c.value === "boolean") {
+        verdict = c.value ? "True" : "False";
+      } else if (c.value != null && String(c.value) !== "") {
+        verdict = String(c.value);
+      } else {
+        verdict = c.answer || "Answered";
+      }
+      const lines = [`[${idx + 1}] ${verdict} — ${c.question || ""}`];
+      const detail = (c.detail || "").trim();
+      const ans = (c.answer || "").trim();
+      if (detail) {
+        lines.push(`  ${detail}`);
+      } else if (ans && ![verdict.toLowerCase(), "yes", "no"].includes(ans.toLowerCase())) {
+        lines.push(`  ${ans}`);
+      }
+      const srcs = c.sources || [];
+      if (srcs.length) {
+        lines.push("  Sources:");
+        srcs.forEach((s, j) => {
+          const sec = s.section ? ` › ${s.section}` : "";
+          lines.push(`    [${s.ref ?? j + 1}] ${s.title || ""}${sec}  ${formatSource(s)}`);
+        });
+      }
+      return lines.join("\n");
+    })
+    .join("\n\n");
+}
+
+export function formatIdentify(r) {
+  const m = r?.match;
+  if (!m) return `${r?.query?.name || ""}: no match found.`;
+  const status = r.sure ? "sure" : "ambiguous";
+  const head = `${m.title || ""}${m.description ? ` (${m.description})` : ""} [${status}]`;
+  const parts = [head];
+  if (m.wikidata_id) parts.push(`Wikidata: ${m.wikidata_id}`);
+  if (m.text) parts.push(m.text);
+  parts.push(formatSource(m));
+  const others = (r.candidates || []).filter((c) => c.page_id !== m.page_id);
+  if (others.length) {
+    parts.push("");
+    parts.push("Other candidates:");
+    for (const c of others) {
+      const desc = c.description ? ` (${c.description})` : "";
+      parts.push(`  ${c.title || ""}${desc} — ${formatSource(c)}`);
+    }
+  }
+  return parts.join("\n");
+}
+
+export function formatSimilar(r) {
+  const src = r?.source || {};
+  let head = `Similar to ${src.title || ""}`;
+  if (src.redirected_from) head += ` (redirected from ${src.redirected_from})`;
+  return `${head}\n\n${formatResults(r?.results || [])}`;
+}
+
+export function formatChanges(r) {
+  const items = r?.changes || [];
+  if (!items.length) return "No changes found.";
+  const marks = { added: "+", changed: "~", removed: "-" };
+  const out = items.map((ch, idx) => {
+    let kind = ch.kind || "edited";
+    if (ch.old_title) kind += `, from ${ch.old_title}`;
+    const ts = String(ch.changed_at || ch.recorded_at || "").slice(0, 16).replace("T", " ");
+    const head = `[${idx + 1}] ${ch.title || ""} (${kind})${ts ? ` — ${ts}` : ""}`;
+    const lines = [head];
+    const paras = ch.paragraphs || [];
+    for (const p of paras.slice(0, 3)) {
+      const mark = marks[p.kind] || "~";
+      const sec = p.section ? `[${p.section}] ` : "";
+      let txt = String(p.text || "").replace(/\s+/g, " ").trim();
+      if (txt.length > 180) txt = txt.slice(0, 177) + "...";
+      lines.push(`  ${mark} ${sec}${txt}`);
+    }
+    const extra = Math.max(0, paras.length - 3) + (ch.paragraphs_more || 0);
+    if (extra > 0) {
+      lines.push(`  (+${extra} more paragraphs)`);
+    } else if (!paras.length && ch.text_changed === false) {
+      lines.push("  (no paragraph text changed)");
+    }
+    const link = ch.diff_url || ch.url || "";
+    if (link) lines.push(`  ${link}`);
+    return lines.join("\n");
+  });
+  let body = out.join("\n\n");
+  if (r?.next_after) body += `\n\nNext page: --after ${r.next_after}`;
+  return body;
+}
+
 export function cliErrorMessage(e, text) {
   const msg = e.detail || e.message;
   if (e.code === "page_not_found") {
@@ -383,14 +662,37 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
     return 0;
   }
 
-  const queries = cmd === "search" ? resolveQueries(opts) : null;
-  const text = queries ? queries[0] || "" : opts.words.join(" ").trim();
+  const queries = cmd === "search" ? resolveList(opts.queries, opts.words) : null;
+  const claims = cmd === "check" ? resolveList(opts.claims, opts.words) : null;
+  const text = queries ? queries[0] || "" : claims ? claims[0] || "" : opts.words.join(" ").trim();
   if (cmd === "search" && queries.length > MAX_QUERIES) {
     stderr.write(`wikivectors search: at most ${MAX_QUERIES} queries at once (got ${queries.length}).\n`);
     return 2;
   }
-  if (!text) {
-    const what = cmd === "search" || cmd === "answer" ? "what to look for" : "which page";
+  if (cmd === "check") {
+    if (claims.length > MAX_CHECKS) {
+      stderr.write(`wikivectors check: at most ${MAX_CHECKS} claims at once (got ${claims.length}).\n`);
+      return 2;
+    }
+    if (!claims.length) {
+      stderr.write(`wikivectors check: say what claim to check, e.g. npx wikivectors check ${EXAMPLES.check}\n`);
+      return 2;
+    }
+    if (opts.checkType === "choice" && opts.options.length < 2) {
+      stderr.write("wikivectors check: --type choice needs at least 2 --option values.\n");
+      return 2;
+    }
+  } else if (cmd === "similar") {
+    if (text && opts.passageId !== undefined) {
+      stderr.write("wikivectors similar: pass a page title or --passage-id, not both.\n");
+      return 2;
+    }
+    if (!text && opts.passageId === undefined) {
+      stderr.write(`wikivectors similar: say which page or pass --passage-id N, e.g. npx wikivectors similar ${EXAMPLES.similar}\n`);
+      return 2;
+    }
+  } else if (cmd !== "changes" && !text) {
+    const what = cmd === "search" || cmd === "answer" ? "what to look for" : cmd === "identify" ? "what name to look up" : "which page";
     stderr.write(`wikivectors ${cmd}: say ${what}, e.g. npx wikivectors ${cmd} ${EXAMPLES[cmd]}\n`);
     return 2;
   }
@@ -399,7 +701,7 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
   const base = (env.WIKIVECTORS_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
 
   if (!key) {
-    if (cmd === "answer" || cmd === "facts" || cmd === "tables") {
+    if (["answer", "check", "facts", "tables", "identify", "similar", "changes"].includes(cmd)) {
       stderr.write(`wikivectors ${cmd} needs a key. ${GET_KEY}\n`);
       return 2;
     }
@@ -432,6 +734,9 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
       data = batches;
     } else if (cmd === "answer") {
       data = await wv.answer(text);
+    } else if (cmd === "check") {
+      const payload = claims.map((q) => (opts.options.length ? { question: q, options: opts.options } : { question: q }));
+      data = await wv.checks(payload, { type: opts.checkType });
     } else if (cmd === "page") {
       if (!wv) {
         data = (await keylessCall(base, "get_pages", { titles: [text] })).pages || [];
@@ -449,6 +754,26 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
       } else {
         data = await wv.tables(text, opts.table !== undefined ? { table: opts.table } : {});
       }
+    } else if (cmd === "identify") {
+      const idOpts = {};
+      if (opts.hint !== undefined) idOpts.hint = opts.hint;
+      if (opts.kind !== undefined) idOpts.kind = opts.kind;
+      data = await wv.identify(text, idOpts);
+    } else if (cmd === "similar") {
+      const simArg = opts.passageId !== undefined
+        ? { passageId: opts.passageId, ...(opts.limit !== undefined ? { limit: opts.limit } : {}) }
+        : { title: text, ...(opts.limit !== undefined ? { limit: opts.limit } : {}) };
+      data = await wv.similar(simArg);
+    } else if (cmd === "changes") {
+      const pages = [...opts.pages, ...(text ? [text] : [])];
+      const chgOpts = {};
+      if (pages.length) chgOpts.pages = pages;
+      if (opts.prefix !== undefined) chgOpts.prefix = opts.prefix;
+      if (opts.pattern !== undefined) chgOpts.pattern = opts.pattern;
+      if (opts.since !== undefined) chgOpts.since = opts.since;
+      if (opts.after !== undefined) chgOpts.after = opts.after;
+      if (opts.limit !== undefined) chgOpts.limit = opts.limit;
+      data = await wv.changes(chgOpts);
     }
   } catch (e) {
     if (e instanceof WikiVectorsError) {
@@ -483,12 +808,20 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
     }
   } else if (cmd === "answer") {
     stdout.write(formatAnswer(data) + "\n");
+  } else if (cmd === "check") {
+    stdout.write(formatChecks(data) + "\n");
   } else if (cmd === "page") {
     stdout.write(formatPages(data) + "\n");
   } else if (cmd === "facts") {
     stdout.write(formatFacts(data) + "\n");
   } else if (cmd === "tables") {
     stdout.write(formatTables(data, opts.rows) + "\n");
+  } else if (cmd === "identify") {
+    stdout.write(formatIdentify(data) + "\n");
+  } else if (cmd === "similar") {
+    stdout.write(formatSimilar(data) + "\n");
+  } else if (cmd === "changes") {
+    stdout.write(formatChanges(data) + "\n");
   }
 
   if (!key && !opts.quiet && stdout.isTTY) {

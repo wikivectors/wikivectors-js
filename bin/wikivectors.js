@@ -4,9 +4,13 @@
 //   npx wikivectors init                       # configure installed AI tools (OAuth MCP)
 //   npx wikivectors search "question 1" ...    # pipe-friendly search (up to 5 in parallel)
 //   npx wikivectors answer "question"          # short cited answer (needs WIKIVECTORS_KEY)
+//   npx wikivectors check "claim 1" ...        # batch fact-check 1-10 claims (needs WIKIVECTORS_KEY)
 //   npx wikivectors page "Ada Lovelace"        # opening paragraph (--full / --as-of with key)
 //   npx wikivectors facts Tokyo                # infobox facts (needs WIKIVECTORS_KEY)
 //   npx wikivectors tables Tokyo               # data tables or --csv (needs WIKIVECTORS_KEY)
+//   npx wikivectors identify "Michael Jordan"  # disambiguate a name (needs WIKIVECTORS_KEY)
+//   npx wikivectors similar "Ada Lovelace"     # pages like a page or passage (needs WIKIVECTORS_KEY)
+//   npx wikivectors changes --prefix "2026 in" # recent Wikipedia edits (needs WIKIVECTORS_KEY)
 //   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors [mcp]  # stdio MCP server for apps
 //
 // With no key, search and page still run as free tries (500 an hour).
@@ -20,9 +24,13 @@ const HELP = `WikiVectors CLI and MCP server (stdio). Fresh English Wikipedia fo
   npx wikivectors init
   npx wikivectors search "who won the 2026 FIFA World Cup"
   npx wikivectors answer "who designed the Eiffel Tower"
+  npx wikivectors check "Ada Lovelace was born in 1815"
   npx wikivectors page "Ada Lovelace"
   npx wikivectors facts Tokyo
   npx wikivectors tables "List of tallest buildings"
+  npx wikivectors identify "Michael Jordan" --hint "professor"
+  npx wikivectors similar "Ada Lovelace"
+  npx wikivectors changes --prefix "2026 in "
   WIKIVECTORS_KEY=wv_live_... npx -y wikivectors mcp
 
 Commands:
@@ -33,9 +41,13 @@ Commands:
   search    Search current English Wikipedia from your terminal (up to 5 queries
             in parallel; clean plain text when piped, or --json).
   answer    Get a short cited answer from current Wikipedia (needs a key).
+  check     Fact-check 1-10 claims against Wikipedia in parallel (needs a key).
   page      Look up a Wikipedia page by title (--full or --as-of with a key).
   facts     Get a page's infobox as structured facts (needs a key).
   tables    Get a page's data tables as columns and rows or --csv (needs a key).
+  identify  Resolve which Wikipedia page a name means (needs a key).
+  similar   Find Wikipedia pages most like a page or passage (needs a key).
+  changes   List recent Wikipedia edits applied to our index (needs a key).
   mcp       Run the stdio MCP server (same as running with no command):
             npx, args ["-y", "wikivectors"], env WIKIVECTORS_KEY.
 
@@ -60,9 +72,9 @@ Free key (1,000 searches/month): https://wikivectors.com/account
 Docs: https://wikivectors.com/docs/mcp
 `;
 
-const CLI_COMMANDS = new Set(["search", "answer", "page", "facts", "tables"]);
+const CLI_COMMANDS = new Set(["search", "answer", "check", "page", "facts", "tables", "identify", "similar", "changes"]);
 const ALL_COMMANDS = new Set(["init", "mcp", ...CLI_COMMANDS]);
-const API_ONLY = new Set(["similar", "identify", "titles", "changes", "checks", "watches"]);
+const API_ONLY = new Set(["titles", "watches"]);
 
 const rawArgv = process.argv.slice(2);
 const front = [];
@@ -140,7 +152,7 @@ if (cmd === "mcp") {
       : `Unknown command "${words[0]}".\n`;
     const tip =
       apiNote +
-      "Available commands: init, search, answer, page, facts, tables, mcp.\n" +
+      "Available commands: init, search, answer, check, page, facts, tables, identify, similar, changes, mcp.\n" +
       "See `npx wikivectors --help` for examples.\n";
     if (atTerminal) {
       process.stderr.write(tip);

@@ -151,7 +151,122 @@ before(async () => {
         });
       }
 
+      if (req.method === "GET" && url.pathname === "/v1/changes") {
+        if (url.searchParams.get("since") === "empty") {
+          return reply(200, { changes: [], next_after: 0, request_id: "r1" });
+        }
+        return reply(200, {
+          changes: [
+            {
+              change_id: 2298383,
+              page_id: 10,
+              title: "2026 in spaceflight",
+              kind: "edited",
+              changed_at: "2026-12-15T14:22:00Z",
+              url: "https://en.wikipedia.org/wiki/2026_in_spaceflight",
+              diff_url: "https://en.wikipedia.org/w/index.php?diff=1391370001&oldid=1391369000",
+              text_changed: true,
+              paragraphs: [
+                { kind: "added", section: "March", text: "The crewed test flight launched on March 14." },
+                { kind: "changed", section: "Summary", text: "Orbital launch count reached 42." },
+                { kind: "removed", section: "Notes", text: "Previously scheduled for February." },
+                { kind: "added", section: "Extra", text: "Fourth paragraph should be summarized." },
+              ],
+              paragraphs_more: 2,
+            },
+            {
+              change_id: 2298380,
+              page_id: 11,
+              title: "Ada Lovelace",
+              kind: "moved",
+              old_title: "Augusta Ada King",
+              changed_at: "2026-12-15T12:00:00Z",
+              url: "https://en.wikipedia.org/wiki/Ada_Lovelace",
+              text_changed: false,
+            },
+          ],
+          next_after: 2298383,
+          request_id: "r1",
+        });
+      }
+
       if (req.method === "POST" && url.pathname === "/v1/answer") {
+        if (Array.isArray(body?.checks)) {
+          const outChecks = body.checks.map((c, i) => {
+            const q = c.question || "";
+            const t = c.type || "yes_no";
+            if (q.includes("Lyon")) {
+              return {
+                name: c.name || `check_${i + 1}`,
+                question: q,
+                type: t,
+                answered: true,
+                value: false,
+                answer: "No",
+                detail: "The Eiffel Tower is in Paris [1].",
+                no_answer_reason: null,
+                sources: [{ ...PASSAGE, ref: 1 }],
+              };
+            }
+            if (q.includes("unknown")) {
+              return {
+                name: c.name || `check_${i + 1}`,
+                question: q,
+                type: t,
+                answered: false,
+                value: null,
+                answer: null,
+                detail: null,
+                no_answer_reason: "Wikipedia does not state this.",
+                sources: [],
+              };
+            }
+            if (t === "number") {
+              return {
+                name: c.name || `check_${i + 1}`,
+                question: q,
+                type: t,
+                answered: true,
+                value: 1889,
+                answer: "1889",
+                detail: "Completed in 1889 [1].",
+                no_answer_reason: null,
+                sources: [{ ...PASSAGE, ref: 1 }],
+              };
+            }
+            if (t === "choice") {
+              return {
+                name: c.name || `check_${i + 1}`,
+                question: q,
+                type: t,
+                answered: true,
+                value: "Paris",
+                answer: "Paris",
+                detail: "Located in Paris [1].",
+                no_answer_reason: null,
+                sources: [{ ...PASSAGE, ref: 1 }],
+              };
+            }
+            return {
+              name: c.name || `check_${i + 1}`,
+              question: q,
+              type: t,
+              answered: true,
+              value: t === "yes_no" ? true : "Ada Lovelace",
+              answer: t === "yes_no" ? "Yes" : "Ada Lovelace",
+              detail: "Born in 1815 [1].",
+              no_answer_reason: null,
+              sources: [{ ...PAGE, ref: 1 }],
+            };
+          });
+          return reply(200, {
+            checks: outChecks,
+            answered: outChecks.filter((c) => c.answered).length,
+            searches_charged: 5 * outChecks.length,
+            mode: "fast",
+            request_id: "req_chk",
+          });
+        }
         if (body?.query === "unanswered") {
           return reply(200, {
             answered: false,
@@ -165,6 +280,51 @@ before(async () => {
           answered: true,
           sources: [{ ...PASSAGE, ref: 1 }],
         });
+      }
+
+      if (req.method === "POST" && url.pathname === "/v1/identify") {
+        if (body?.name === "NobodyHere") {
+          return reply(200, { query: body, match: null, sure: false, candidates: [], request_id: "r_id" });
+        }
+        const m = {
+          page_id: 42,
+          title: "Michael I. Jordan",
+          description: "American computer scientist and statistician",
+          wikidata_id: "Q3308285",
+          is_person: true,
+          score: 0.95,
+          why: ["hint match"],
+          text: "Michael Irwin Jordan is a professor at UC Berkeley.",
+          url: "https://en.wikipedia.org/wiki/Michael_I._Jordan",
+          permalink: "https://en.wikipedia.org/w/index.php?oldid=99",
+          revision_id: 99,
+          license: "CC BY-SA 4.0",
+          attribution: "Wikipedia contributors",
+        };
+        const c2 = {
+          ...m,
+          page_id: 43,
+          title: "Michael Jordan",
+          description: "American basketball player",
+          permalink: "https://en.wikipedia.org/w/index.php?oldid=100",
+        };
+        return reply(200, {
+          query: body,
+          match: m,
+          sure: Boolean(body?.hint),
+          candidates: [m, c2],
+          request_id: "r_id",
+        });
+      }
+
+      if (req.method === "POST" && url.pathname === "/v1/similar") {
+        const src = {
+          page_id: 22,
+          title: body?.title || "Eiffel Tower",
+          url: "https://en.wikipedia.org/wiki/Ada_Lovelace",
+          ...(body?.title === "Lovelace" ? { redirected_from: "Lovelace" } : {}),
+        };
+        return reply(200, { source: src, results: [PASSAGE] });
       }
 
       if (req.method === "POST" && url.pathname === "/v1/pages") {
@@ -435,4 +595,156 @@ test("Rule 3 key handling across commands: WIKIVECTORS_API_KEY fallback, WIKIVEC
   r = await runCli(["--key=Bearer wv_live_eq", "tables", "Tokyo"], { WIKIVECTORS_KEY: "wv_live_env" });
   assert.equal(r.code, 0, r.err);
   assert.equal(calls[0].auth, "Bearer wv_live_eq");
+
+  calls = [];
+  r = await runCli(["identify", "Michael Jordan"], { WIKIVECTORS_API_KEY: "wv_live_alias" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].auth, "Bearer wv_live_alias");
+});
+
+test("check: single, multi, -c/--claim, --type, --option, validation, missing key exit 2, --json", async () => {
+  calls = [];
+  let r = await runCli(["check", "Ada Lovelace was born in 1815"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].pathname, "/v1/answer");
+  assert.deepEqual(calls[0].body, { checks: [{ question: "Ada Lovelace was born in 1815", type: "yes_no" }] });
+  assert.match(r.out, /\[1\] True — Ada Lovelace was born in 1815/);
+  assert.match(r.out, /Born in 1815 \[1\]\./);
+  assert.match(r.out, /Sources:/);
+  assertCleanPlainText(r.out);
+
+  r = await runCli(["check", "Ada Lovelace was born in 1815", "The Eiffel Tower is in Lyon"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls.at(-1).body.checks.length, 2);
+  assert.match(r.out, /\[1\] True — Ada Lovelace was born in 1815/);
+  assert.match(r.out, /\[2\] False — The Eiffel Tower is in Lyon/);
+
+  r = await runCli(["check", "-c", "Eiffel Tower completion year", "-c", "unknown fact", "--type", "number"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /\[1\] 1889 — Eiffel Tower completion year/);
+  assert.match(r.out, /\[2\] No answer \(Wikipedia does not state this\.\) — unknown fact/);
+
+  r = await runCli(["check", "Which city?", "--type", "choice", "--option", "Paris", "--option", "Lyon"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(calls.at(-1).body.checks[0].options, ["Paris", "Lyon"]);
+  assert.match(r.out, /\[1\] Paris — Which city\?/);
+
+  r = await runCli(["check", "Which city?", "--type", "choice", "--option", "Paris"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /at least 2 --option/);
+
+  const eleven = Array.from({ length: 11 }, (_, i) => `claim ${i} test`);
+  r = await runCli(["check", ...eleven], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /at most 10/);
+
+  r = await runCli(["check"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+
+  r = await runCli(["check", "Ada Lovelace was born in 1815"]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /WIKIVECTORS_KEY/);
+
+  r = await runCli(["check", "Ada Lovelace was born in 1815", "--json"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(JSON.parse(r.out).answered, 1);
+});
+
+test("identify: --hint, --kind, sure/ambiguous/no-match, candidates, missing key exit 2, --json", async () => {
+  calls = [];
+  let r = await runCli(["identify", "Michael Jordan", "--hint", "machine learning", "--kind", "person"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].pathname, "/v1/identify");
+  assert.deepEqual(calls[0].body, { name: "Michael Jordan", hint: "machine learning", kind: "person" });
+  assert.match(r.out, /Michael I\. Jordan \(American computer scientist and statistician\) \[sure\]/);
+  assert.match(r.out, /Wikidata: Q3308285/);
+  assert.match(r.out, /Other candidates:/);
+  assert.match(r.out, /Michael Jordan \(American basketball player\)/);
+  assertCleanPlainText(r.out);
+
+  r = await runCli(["identify", "Michael Jordan"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /\[ambiguous\]/);
+
+  r = await runCli(["identify", "NobodyHere"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /NobodyHere: no match found\./);
+
+  r = await runCli(["identify", "Michael Jordan"]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /WIKIVECTORS_KEY/);
+
+  r = await runCli(["identify", "Michael Jordan", "--json"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(JSON.parse(r.out).match.title, "Michael I. Jordan");
+});
+
+test("similar: title + -n, --passage-id, validation, missing key exit 2, --json", async () => {
+  calls = [];
+  let r = await runCli(["similar", "Lovelace", "-n", "3"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].pathname, "/v1/similar");
+  assert.deepEqual(calls[0].body, { title: "Lovelace", limit: 3 });
+  assert.match(r.out, /Similar to Lovelace \(redirected from Lovelace\)/);
+  assert.match(r.out, /\[1\] Eiffel Tower \(Tower in Paris, France\) › Origin/);
+  assertCleanPlainText(r.out);
+
+  r = await runCli(["similar", "--passage-id", "42", "-n", "2"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(calls.at(-1).body, { passage_id: 42, limit: 2 });
+
+  r = await runCli(["similar", "Ada Lovelace", "--passage-id", "42"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+  assert.match(r.err, /not both/);
+
+  r = await runCli(["similar"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 2);
+
+  r = await runCli(["similar", "Ada Lovelace"]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /WIKIVECTORS_KEY/);
+
+  r = await runCli(["similar", "Ada Lovelace", "--json"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(JSON.parse(r.out).source.title, "Ada Lovelace");
+});
+
+test("changes: no args, positional + flags, paragraph diff + metadata-only, empty, missing key exit 2, --json", async () => {
+  calls = [];
+  let r = await runCli(["changes"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].pathname, "/v1/changes");
+  assert.match(r.out, /\[1\] 2026 in spaceflight \(edited\) — 2026-12-15 14:22/);
+  assert.match(r.out, /  \+ \[March\] The crewed test flight launched on March 14\./);
+  assert.match(r.out, /  ~ \[Summary\] Orbital launch count reached 42\./);
+  assert.match(r.out, /  - \[Notes\] Previously scheduled for February\./);
+  assert.match(r.out, /  \(\+3 more paragraphs\)/);
+  assert.match(r.out, /\[2\] Ada Lovelace \(moved, from Augusta Ada King\) — 2026-12-15 12:00/);
+  assert.match(r.out, /  \(no paragraph text changed\)/);
+  assert.match(r.out, /Next page: --after 2298383/);
+  assertCleanPlainText(r.out);
+
+  r = await runCli(
+    ["changes", "Ada Lovelace", "--page", "Tokyo", "--prefix", "2026 in ", "--pattern", "* in film", "--since", "2026-12-15", "--after", "100", "-n", "5"],
+    { WIKIVECTORS_KEY: "wv_live_ok" }
+  );
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls.at(-1).searchParams.pages, "Tokyo|Ada Lovelace");
+  assert.equal(calls.at(-1).searchParams.prefix, "2026 in ");
+  assert.equal(calls.at(-1).searchParams.pattern, "* in film");
+  assert.equal(calls.at(-1).searchParams.since, "2026-12-15");
+  assert.equal(calls.at(-1).searchParams.after, "100");
+  assert.equal(calls.at(-1).searchParams.limit, "5");
+
+  r = await runCli(["changes", "--since", "empty"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /No changes found\./);
+
+  r = await runCli(["changes"]);
+  assert.equal(r.code, 2);
+  assert.match(r.err, /WIKIVECTORS_KEY/);
+
+  r = await runCli(["changes", "--json"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(JSON.parse(r.out).next_after, 2298383);
 });
