@@ -1,5 +1,7 @@
 # wikivectors
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-wikivectors-wikivectors-js-556a4e6b/badge.svg)](https://www.tensorblock.co/mcp/servers/github-wikivectors-wikivectors-js-556a4e6b)
+
 **Today's Wikipedia for your AI app, in one call.** AI models stop learning the day they're made, and they guess at facts few people know. WikiVectors hands your app the right paragraphs from current English Wikipedia, found by meaning, each with its link, exact revision and license line, so the model answers from sources it can cite.
 
 ## What it fixes
