@@ -18,6 +18,7 @@ const COMMAND_HELP = {
   npx wikivectors search "who won the 2026 FIFA World Cup"
   npx wikivectors search "who invented Python" "when was Ada Lovelace born"
   npx wikivectors search "capital of Australia" --no-rerank --one-per-page -n 5
+  npx wikivectors search "capital of Australia" --no-deep --max-chars 1500 -n 5
   npx wikivectors search -q "Tokyo" -q "Paris" -n 3
 
 Options:
@@ -26,6 +27,8 @@ Options:
   --max-age-days <N>       Only pages edited in the last N days
   --no-rerank              Skip neural reranking for faster hybrid results
   --one-per-page           Keep only the top passage per Wikipedia page
+  --no-deep                Fast mode: skip deep full-page prose scan for lower latency
+  --max-chars <N>          Cap total passage text across results (200-50000 chars)
   --key <key>              API key (default: WIKIVECTORS_KEY)
   --json                   Print JSON output
   --quiet                  Suppress informational notes on stderr
@@ -261,6 +264,8 @@ function parseCmdArgs(cmd, argv) {
     maxAgeDays: undefined,
     noRerank: false,
     onePerPage: false,
+    noDeep: false,
+    maxChars: undefined,
     full: false,
     asOf: undefined,
     rows: 20,
@@ -322,6 +327,13 @@ function parseCmdArgs(cmd, argv) {
       }
       if (a === "--no-rerank") { opts.noRerank = true; continue; }
       if (a === "--one-per-page") { opts.onePerPage = true; continue; }
+      if (a === "--no-deep") { opts.noDeep = true; continue; }
+      if (a === "--max-chars" || a.startsWith("--max-chars=")) {
+        const { value, nextIndex } = takeFlagValue(a, argv, i);
+        opts.maxChars = parseIntFlag("--max-chars", value);
+        i = nextIndex;
+        continue;
+      }
     }
 
     if (cmd === "page" && a === "--full") {
@@ -1075,6 +1087,8 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
       if (opts.maxAgeDays !== undefined) searchOpts.maxAgeDays = opts.maxAgeDays;
       if (opts.noRerank) searchOpts.rerank = false;
       if (opts.onePerPage) searchOpts.onePerPage = true;
+      if (opts.noDeep) searchOpts.deep = false;
+      if (opts.maxChars !== undefined) searchOpts.maxChars = opts.maxChars;
       const batches = await Promise.all(
         queries.map(async (q) => ({
           query: q,
@@ -1086,6 +1100,8 @@ export async function runCliCommand(cmd, argv, { env = process.env, stdout = pro
               ...(opts.maxAgeDays !== undefined ? { max_age_days: opts.maxAgeDays } : {}),
               ...(opts.noRerank ? { rerank: false } : {}),
               ...(opts.onePerPage ? { one_per_page: true } : {}),
+              ...(opts.noDeep ? { deep: false } : {}),
+              ...(opts.maxChars !== undefined ? { max_chars: opts.maxChars } : {}),
             })).results || [],
         }))
       );
