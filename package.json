@@ -197,7 +197,9 @@
   },
   "overrides": {
     "@strands-agents/sdk": {
-      "openai": "^6.0.0 || ^7.0.0"
+      "openai": "^6.0.0 || ^7.0.0",
+      "@opentelemetry/exporter-metrics-otlp-http": "^0.219.0 || ^0.223.0",
+      "@opentelemetry/exporter-trace-otlp-http": "^0.219.0 || ^0.223.0"
     },
     "@voltagent/core": {
       "ai": "^6.0.0 || ^7.0.0",
