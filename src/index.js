@@ -6,7 +6,7 @@
 //
 // Docs: https://wikivectors.com/docs
 
-export const VERSION = "0.32.0";
+export const VERSION = "0.33.0";
 export const DEFAULT_BASE_URL = "https://wikivectors.com";
 
 // Errors where the API did not run the call, so trying again is safe and free.
@@ -79,8 +79,8 @@ export class WikiVectors {
   /** Best-matching paragraphs, best first (POST /v1/search). Returns the results list. */
   async search(query, opts = {}) {
     needText("search", query);
-    const { limit, maxAgeDays, minMatch, rerank, onePerPage } = checkOpts("search", opts, ["limit", "maxAgeDays", "minMatch", "rerank", "onePerPage"]);
-    return (await this._request("POST", "/v1/search", clean({ query, limit, max_age_days: maxAgeDays, min_match: minMatch, rerank, one_per_page: onePerPage }))).results;
+    const { limit, maxAgeDays, minMatch, rerank, onePerPage, deep, maxChars } = checkOpts("search", opts, ["limit", "maxAgeDays", "minMatch", "rerank", "onePerPage", "deep", "maxChars"]);
+    return (await this._request("POST", "/v1/search", clean({ query, limit, max_age_days: maxAgeDays, min_match: minMatch, rerank, one_per_page: onePerPage, deep, max_chars: maxChars }))).results;
   }
 
   /** A short answer that cites its paragraphs, or answered: false (POST /v1/answer). */
