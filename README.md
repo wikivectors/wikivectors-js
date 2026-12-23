@@ -12,14 +12,14 @@ We tested each one. Full method and data in the linked guides.
 |---|---|---|
 | **Out-of-date knowledge.** The model doesn't know what happened after its cutoff. | AI alone: **0 of 15** questions about 2026 right | **15 of 15**. Wikipedia edits reach us within the hour. ([test](https://wikivectors.com/guides/llm-knowledge-cutoff)) |
 | **Wrong on hard facts.** Little-known facts get made up or missed. | With Wikipedia's own search: **3 to 6 of 15** right | **15 of 15** ([test](https://wikivectors.com/guides/ground-llm-in-wikipedia)) |
-| **Web search costs too much.** Most questions don't need the whole web. | Web search (Exa) + model: **$7.18** per 1,000 questions | **$2.09**, 71% less, 43 of 45 right vs 45 ([test](https://wikivectors.com/guides/web-search-vs-wikipedia-for-llms)) |
+| **Web search costs too much.** Most questions don't need the whole web. | Web search (Exa) + model: **$7.18** per 1,000 questions | **$1.09**, 85% less, 43 of 45 right vs 45 ([test](https://wikivectors.com/guides/web-search-vs-wikipedia-for-llms)) |
 
 - **Finds by meaning.** Ask in plain words; exact names still come first.
 - **Ready to cite.** Every result has the link, the page version and the license line.
 - **Never stale.** Edits on Wikipedia show up within the hour.
 - **One package, many ways in.** Plain client, zero-dependency OpenAI, Anthropic and Gemini agent tools, LangChain.js retriever and agent tools, LlamaIndex.TS retriever and agent tools, Vercel AI SDK tools, OpenAI Agents SDK tools, Mastra tools, AWS Strands Agents tools, Google ADK tools and toolset, Firebase Genkit plugin, retriever and tools, and an MCP server for Claude, Cursor and VS Code.
 
-**Free:** 1,000 searches a month, no card ([get a key](https://wikivectors.com/account)). Then $2 per 1,000, no subscription. [Try it in the browser](https://wikivectors.com/#try) with no key · [Docs](https://wikivectors.com/docs)
+**Free:** 1,000 searches a month, no card ([get a key](https://wikivectors.com/account)). Then $1 per 1,000, no subscription. [Try it in the browser](https://wikivectors.com/#try) with no key · [Docs](https://wikivectors.com/docs)
 
 ## Install
 
@@ -47,6 +47,7 @@ npx wikivectors get-key you@example.com
 npx wikivectors search "who won the 2026 FIFA World Cup" -n 1
 npx wikivectors search "who invented Python" "when was Ada Lovelace born" -n 1
 npx wikivectors search "capital of Australia" --no-rerank --one-per-page -n 5
+npx wikivectors search "capital of Australia" --no-deep --max-chars 1500 -n 5
 npx wikivectors search -q "Tokyo" -q "Paris" --json
 npx wikivectors page "Ada Lovelace"
 npx wikivectors answer "when was Ada Lovelace born"
@@ -81,6 +82,7 @@ for (const p of await wv.search("who won the 2026 FIFA World Cup", { limit: 3 })
 ```js
 await wv.search("who is the manager of Arsenal", { maxAgeDays: 30 }); // only pages edited in the last 30 days
 await wv.search("capital of Australia", { limit: 5, rerank: false, onePerPage: true }); // faster hybrid, 1 per page
+await wv.search("capital of Australia", { limit: 5, deep: false, maxChars: 1500 }); // fast mode, capped text budget
 await wv.answer("who won the 2026 FIFA World Cup");        // short answer + sources, or answered: false
 await wv.checks({ alive: "Is Ada Lovelace alive?" }, { type: "yes_no" }); // many typed questions in one call, each cited
 await wv.checks([{ name: "born", question: "Year Ada Lovelace was born?", type: "number" }]); // value 1815
