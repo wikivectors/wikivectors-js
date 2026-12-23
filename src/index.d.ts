@@ -110,6 +110,10 @@ export declare class WikiVectors {
     rerank?: boolean;
     /** Set true to keep only the highest-ranked passage per Wikipedia page (default false). */
     onePerPage?: boolean;
+    /** Set false for fast mode: skip deep full-page prose scan and cap global extras FTS (default true). */
+    deep?: boolean;
+    /** Cap total passage text returned across results (200 to 50000 Unicode characters). */
+    maxChars?: number;
   }): Promise<Passage[]>;
   /** A short answer that cites its paragraphs, or answered: false (POST /v1/answer). */
   answer(query: string, options?: { options?: Json }): Promise<Json>;
