@@ -150,3 +150,23 @@ test("cli search passes --no-rerank and --one-per-page in keyed and keyless mode
   assert.match(r.out, /--no-rerank/);
   assert.match(r.out, /--one-per-page/);
 });
+
+test("cli search passes --no-deep and --max-chars in keyed and keyless modes and documents them in --help", async () => {
+  calls = [];
+  let r = await runSearch(["capital of Australia", "-n", "5", "--no-deep", "--max-chars", "1200", "--quiet"], { WIKIVECTORS_KEY: "wv_live_ok" });
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].path, "/v1/search");
+  assert.deepEqual(calls[0].body, { query: "capital of Australia", limit: 5, deep: false, max_chars: 1200 });
+
+  calls = [];
+  r = await runSearch(["capital of Australia", "--no-deep", "--max-chars", "1200", "--quiet"]);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(calls[0].path, "/mcp");
+  assert.equal(calls[0].keyless, "1");
+  assert.deepEqual(calls[0].body.params.arguments, { query: "capital of Australia", deep: false, max_chars: 1200 });
+
+  r = await runSearch(["--help"]);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /--no-deep/);
+  assert.match(r.out, /--max-chars/);
+});
