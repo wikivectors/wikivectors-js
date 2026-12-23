@@ -128,6 +128,11 @@ test("search sends rerank and one_per_page when set", async () => {
   assert.deepEqual(last().body, { query: "capital of Australia", limit: 5, rerank: false, one_per_page: true });
 });
 
+test("search sends deep and max_chars when set", async () => {
+  await wv().search("capital of Australia", { limit: 5, deep: false, maxChars: 1200 });
+  assert.deepEqual(last().body, { query: "capital of Australia", limit: 5, deep: false, max_chars: 1200 });
+});
+
 test("errors carry status, code, message, request id", async () => {
   await assert.rejects(wv().search("boom"), (e) => e instanceof WikiVectorsError && e.status === 429 && e.code === "rate_limited" && e.message.includes("Slow down.") && e.requestId === "r1");
 });
