@@ -1,6 +1,6 @@
 {
   "name": "wikivectors",
-  "version": "0.33.0",
+  "version": "0.33.1",
   "description": "Fresh English Wikipedia for AI apps: search, cited answers, pages, infobox facts, similar pages and a change feed. Zero dependencies.",
   "mcpName": "com.wikivectors/search",
   "type": "module",
@@ -125,62 +125,6 @@
   },
   "license": "MIT",
   "author": "WikiVectors",
-  "peerDependencies": {
-    "@anthropic-ai/claude-agent-sdk": ">=0.2.0",
-    "@google/adk": ">=0.2.0",
-    "@langchain/core": ">=0.3.0",
-    "@livekit/agents": ">=1.0.0",
-    "@llamaindex/core": ">=0.6.0",
-    "@mastra/core": ">=1.0.0",
-    "@openai/agents": ">=0.1.0",
-    "@strands-agents/sdk": ">=1.0.0",
-    "@tanstack/ai": ">=1.0.0",
-    "@voltagent/core": ">=2.0.0",
-    "ai": ">=5.0.0",
-    "genkit": ">=1.0.0",
-    "zod": ">=3.25.0 || ^4.0.0"
-  },
-  "peerDependenciesMeta": {
-    "@anthropic-ai/claude-agent-sdk": {
-      "optional": true
-    },
-    "@google/adk": {
-      "optional": true
-    },
-    "@langchain/core": {
-      "optional": true
-    },
-    "@livekit/agents": {
-      "optional": true
-    },
-    "@llamaindex/core": {
-      "optional": true
-    },
-    "@mastra/core": {
-      "optional": true
-    },
-    "@openai/agents": {
-      "optional": true
-    },
-    "@strands-agents/sdk": {
-      "optional": true
-    },
-    "@tanstack/ai": {
-      "optional": true
-    },
-    "@voltagent/core": {
-      "optional": true
-    },
-    "ai": {
-      "optional": true
-    },
-    "genkit": {
-      "optional": true
-    },
-    "zod": {
-      "optional": true
-    }
-  },
   "devDependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.346",
     "@google/adk": "^2.6.0",
